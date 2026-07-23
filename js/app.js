@@ -1,0 +1,649 @@
+import { load, save } from "./store.js";
+import { parseLine } from "./parser.js";
+import { formatPaise, rupeesToPaise, paiseToInput } from "./money.js";
+import { previewText, rowSummary, equalShares, orderKeys, YOU, oneOffKey, isOneOff, keyName } from "./split.js";
+import { computeOutput, toDisplay } from "./output.js";
+
+const data = load();
+
+// ---- elements
+const captureView = document.getElementById("capture-view");
+const peopleView = document.getElementById("people-view");
+const splitView = document.getElementById("split-view");
+const outputView = document.getElementById("output-view");
+const views = [captureView, peopleView, splitView, outputView];
+
+const form = document.getElementById("log-form");
+const input = document.getElementById("log-input");
+const hint = document.getElementById("hint");
+const listEl = document.getElementById("expenses");
+const emptyEl = document.getElementById("empty");
+const chipsEl = document.getElementById("chips");
+const previewEl = document.getElementById("preview");
+const adjustBtn = document.getElementById("adjust-split");
+const openPeopleBtn = document.getElementById("open-people");
+
+const closePeopleBtn = document.getElementById("close-people");
+const peopleTitle = document.getElementById("people-title");
+const peopleIntro = document.getElementById("people-intro");
+const peopleListEl = document.getElementById("people-list");
+const addPersonForm = document.getElementById("add-person-form");
+const addPersonInput = document.getElementById("add-person-input");
+const peopleHint = document.getElementById("people-hint");
+
+const splitCancelBtn = document.getElementById("split-cancel");
+const splitContextEl = document.getElementById("split-context");
+const splitRowsEl = document.getElementById("split-rows");
+const remainderEl = document.getElementById("remainder");
+const splitLogBtn = document.getElementById("split-log");
+
+const outputBackBtn = document.getElementById("output-back");
+const cycleLabelEl = document.getElementById("cycle-label");
+const outputMetaEl = document.getElementById("output-meta");
+const entriesEl = document.getElementById("output-entries");
+const balancesEl = document.getElementById("output-balances");
+const personalEl = document.getElementById("output-personal");
+const finalizeBtn = document.getElementById("finalize-btn");
+const finalizeNote = document.getElementById("finalize-note");
+const pastSection = document.getElementById("past-section");
+const cyclesList = document.getElementById("cycles-list");
+
+const barEl = document.getElementById("bottombar");
+const barSummary = document.getElementById("bar-summary");
+const barAction = document.getElementById("bar-action");
+
+// ---- state
+let selectedKeys = new Set([YOU]);
+let confirmingId = null;
+let confirmTimer = null;
+let justAddedId = null;
+let addingOneOff = false;
+let splitCtx = null; // { name, amount, keys, amounts } while the exact panel is open
+let splitFields = {};
+let viewingCycle = null; // null = live output; a cycle object = snapshot view
+let finalizeArmed = false;
+let finalizeTimer = null;
+
+// ---- helpers
+const activePeople = () => data.settings.people.filter((p) => !p.removed);
+const openExpenses = () => data.expenses.filter((e) => e.cycleId === null);
+const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+};
+
+function currentAmount() {
+  const parsed = parseLine(input.value.trim());
+  return parsed.ok ? parsed.amountPaise : null;
+}
+
+// ---- view switching
+function setView(view) {
+  for (const v of views) v.hidden = v !== view;
+  renderBar();
+}
+
+function showCapture() {
+  setView(captureView);
+  renderCapture();
+  input.focus();
+}
+
+function showPeople(onboarding) {
+  setView(peopleView);
+  peopleTitle.textContent = onboarding ? "Set up your group" : "Your group";
+  peopleIntro.textContent = onboarding
+    ? "Add the people you share expenses with. You can edit this anytime."
+    : "Add, rename, or remove people. Removed people still show on past logs.";
+  closePeopleBtn.textContent = onboarding ? "Start" : "Done";
+  showPeopleHint(null);
+  renderPeople();
+  addPersonInput.focus();
+}
+
+function showSplit() {
+  setView(splitView);
+  renderSplitPanel();
+}
+
+function showOutput() {
+  viewingCycle = null;
+  setView(outputView);
+  renderOutput();
+}
+
+function showCycleView(cycle) {
+  viewingCycle = cycle;
+  setView(outputView);
+  renderOutput();
+}
+
+// ---- capture rendering
+function renderCapture() {
+  renderChips();
+  renderPreview();
+  renderList();
+}
+
+function renderChips() {
+  const chips = [makeChip(YOU, "You", selectedKeys.has(YOU), true)];
+  for (const p of activePeople()) {
+    chips.push(makeChip(p.id, p.name, selectedKeys.has(p.id), false));
+  }
+  for (const key of selectedKeys) {
+    if (isOneOff(key)) chips.push(makeOneOffChip(key));
+  }
+  chips.push(addingOneOff ? makeOneOffInput() : makeAddButton());
+  chipsEl.replaceChildren(...chips);
+}
+
+function makeChip(key, label, selected, isYou) {
+  const b = el("button", "chip" + (isYou ? " you" : ""));
+  b.type = "button";
+  b.setAttribute("aria-pressed", String(selected));
+  b.textContent = label;
+  b.addEventListener("click", () => {
+    if (selectedKeys.has(key)) selectedKeys.delete(key);
+    else selectedKeys.add(key);
+    renderChips();
+    renderPreview();
+  });
+  return b;
+}
+
+function makeOneOffChip(key) {
+  const b = el("button", "chip one-off");
+  b.type = "button";
+  b.setAttribute("aria-pressed", "true");
+  b.append(keyName(key, data.settings.people));
+  b.append(el("span", "x", "×"));
+  b.addEventListener("click", () => {
+    selectedKeys.delete(key);
+    renderChips();
+    renderPreview();
+  });
+  return b;
+}
+
+function makeAddButton() {
+  const b = el("button", "chip add", "+ one-off");
+  b.type = "button";
+  b.addEventListener("click", () => {
+    addingOneOff = true;
+    renderChips();
+    chipsEl.querySelector(".one-off-input")?.focus();
+  });
+  return b;
+}
+
+function makeOneOffInput() {
+  const i = document.createElement("input");
+  i.type = "text";
+  i.className = "one-off-input";
+  i.placeholder = "name";
+  i.setAttribute("autocapitalize", "words");
+  i.setAttribute("aria-label", "One-off person name");
+  let done = false;
+  const commit = (keep) => {
+    if (done) return;
+    done = true;
+    const name = i.value.trim();
+    if (keep && name) selectedKeys.add(oneOffKey(name));
+    addingOneOff = false;
+    renderChips();
+    renderPreview();
+  };
+  i.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); commit(true); }
+    else if (e.key === "Escape") { e.preventDefault(); commit(false); }
+  });
+  i.addEventListener("blur", () => commit(true));
+  return i;
+}
+
+function renderPreview() {
+  const amt = currentAmount();
+  previewEl.textContent = previewText([...selectedKeys], data.settings.people, amt);
+  const onlyYou = selectedKeys.size === 1 && selectedKeys.has(YOU);
+  adjustBtn.hidden = !(amt != null && selectedKeys.size >= 1 && !onlyYou);
+}
+
+// ---- logging (shared commit path for equal + exact)
+function commitExpense(name, amountPaise, keys, split) {
+  const expense = {
+    id: uid(),
+    createdAt: new Date().toISOString(),
+    name,
+    amountPaise,
+    participants: keys,
+    split,
+    cycleId: null,
+  };
+  data.expenses.push(expense);
+  save(data);
+
+  justAddedId = expense.id;
+  input.value = "";
+  selectedKeys = new Set([YOU]);
+  addingOneOff = false;
+  splitCtx = null;
+  showHint(null);
+  showCapture();
+  input.focus();
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const line = input.value.trim();
+  if (!line) return;
+
+  const parsed = parseLine(line);
+  if (!parsed.ok) { showHint(parsed.error); return; }
+
+  const keys = [...selectedKeys];
+  if (keys.length === 0) { showHint("Tap who was in on this"); return; }
+
+  commitExpense(parsed.name, parsed.amountPaise, keys, { type: "even" });
+});
+
+input.addEventListener("input", () => {
+  showHint(null);
+  renderPreview();
+});
+
+function showHint(message) {
+  hint.hidden = !message;
+  hint.textContent = message ?? "";
+}
+
+// ---- adjust split (exact amounts)
+adjustBtn.addEventListener("click", () => {
+  const parsed = parseLine(input.value.trim());
+  if (!parsed.ok || selectedKeys.size === 0) return;
+  const keys = orderKeys([...selectedKeys], data.settings.people);
+  splitCtx = { name: parsed.name, amount: parsed.amountPaise, keys, amounts: equalShares(parsed.amountPaise, keys) };
+  showSplit();
+});
+
+splitCancelBtn.addEventListener("click", () => {
+  splitCtx = null;
+  showCapture();
+});
+
+splitLogBtn.addEventListener("click", () => {
+  if (allocated() !== splitCtx.amount) return; // save is locked unless balanced
+  commitExpense(splitCtx.name, splitCtx.amount, [...splitCtx.keys], { type: "exact", amounts: { ...splitCtx.amounts } });
+});
+
+function allocated() {
+  return splitCtx.keys.reduce((sum, k) => sum + (splitCtx.amounts[k] || 0), 0);
+}
+
+function renderSplitPanel() {
+  splitContextEl.textContent = `${splitCtx.name} · `;
+  splitContextEl.append(el("strong", null, formatPaise(splitCtx.amount)));
+
+  splitFields = {};
+  splitRowsEl.replaceChildren(...splitCtx.keys.map(splitRow));
+  updateRemainder();
+}
+
+function splitRow(key) {
+  const row = el("div", "split-row");
+
+  const name = keyName(key, data.settings.people);
+  const nameBtn = el("button", "split-name", name);
+  nameBtn.type = "button";
+  nameBtn.setAttribute("aria-label", `Give the rest to ${name}`);
+  nameBtn.addEventListener("click", () => giveRest(key));
+
+  const field = document.createElement("input");
+  field.type = "text";
+  field.className = "split-amount";
+  field.setAttribute("inputmode", "decimal");
+  field.setAttribute("aria-label", `Amount for ${name}`);
+  field.value = paiseToInput(splitCtx.amounts[key] ?? 0);
+  field.addEventListener("input", () => {
+    sanitizeAmount(field);
+    const p = rupeesToPaise(field.value);
+    splitCtx.amounts[key] = p == null ? 0 : p;
+    updateRemainder();
+  });
+
+  splitFields[key] = field;
+  row.append(nameBtn, el("span", "rupee", "₹"), field);
+  return row;
+}
+
+function sanitizeAmount(field) {
+  let v = field.value.replace(/[^\d.]/g, "");
+  const dot = v.indexOf(".");
+  if (dot !== -1) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, "").slice(0, 2);
+  field.value = v;
+}
+
+function giveRest(key) {
+  const others = splitCtx.keys.reduce((sum, k) => sum + (k === key ? 0 : (splitCtx.amounts[k] || 0)), 0);
+  const give = Math.max(0, splitCtx.amount - others);
+  splitCtx.amounts[key] = give;
+  if (splitFields[key]) splitFields[key].value = paiseToInput(give);
+  updateRemainder();
+}
+
+function updateRemainder() {
+  const rem = splitCtx.amount - allocated();
+  remainderEl.classList.toggle("over", rem < 0);
+  remainderEl.classList.toggle("balanced", rem === 0);
+  if (rem > 0) remainderEl.textContent = `${formatPaise(rem)} left`;
+  else if (rem === 0) remainderEl.textContent = "₹0 left · balanced";
+  else remainderEl.textContent = `${formatPaise(-rem)} over`;
+  splitLogBtn.disabled = rem !== 0;
+}
+
+// ---- running list + bottom bar
+function renderList() {
+  const open = openExpenses();
+
+  emptyEl.hidden = open.length !== 0;
+  if (open.length === 0) {
+    emptyEl.textContent = data.cycles.length > 0
+      ? "Cycle closed — log the next spend."
+      : "Nothing logged yet — try “snacks 160”.";
+  }
+
+  listEl.replaceChildren(...[...open].reverse().map(renderRow));
+  justAddedId = null;
+  renderBar();
+}
+
+function renderBar() {
+  const open = openExpenses();
+  const onCapture = !captureView.hidden;
+  barEl.hidden = !onCapture || (open.length === 0 && data.cycles.length === 0);
+  if (barEl.hidden) return;
+  if (open.length > 0) {
+    const total = open.reduce((s, e) => s + e.amountPaise, 0);
+    barSummary.textContent = `${open.length} ${open.length === 1 ? "log" : "logs"} · ${formatPaise(total)}`;
+    barAction.textContent = "Output ›";
+  } else {
+    barSummary.textContent = "No open logs";
+    barAction.textContent = "History ›";
+  }
+}
+
+barAction.addEventListener("click", showOutput);
+
+function renderRow(expense) {
+  const li = el("li", "row");
+  if (expense.id === justAddedId) li.classList.add("new");
+
+  const main = el("div", "row-main");
+  const name = el("div", "name");
+  name.append(el("span", null, expense.name));
+  if (expense.split?.type === "exact") name.append(el("span", "tag", "uneven"));
+
+  const sub = el("div", "sub",
+    `${rowSummary(expense, data.settings.people)} · ${formatDay(expense.createdAt)}`);
+  main.append(name, sub);
+
+  const amount = el("div", "amount", formatPaise(expense.amountPaise));
+
+  const del = el("button", "delete");
+  del.type = "button";
+  if (expense.id === confirmingId) {
+    del.classList.add("confirm");
+    del.textContent = "Delete?";
+    del.setAttribute("aria-label", `Confirm delete ${expense.name}`);
+  } else {
+    del.textContent = "×";
+    del.setAttribute("aria-label", `Delete ${expense.name}`);
+  }
+  del.addEventListener("click", () => onDeleteTap(expense.id));
+
+  li.append(main, amount, del);
+  return li;
+}
+
+function onDeleteTap(id) {
+  clearTimeout(confirmTimer);
+  if (confirmingId === id) {
+    confirmingId = null;
+    data.expenses = data.expenses.filter((e) => e.id !== id);
+    save(data);
+  } else {
+    confirmingId = id;
+    confirmTimer = setTimeout(() => { confirmingId = null; renderList(); }, 3000);
+  }
+  renderList();
+}
+
+// ---- output view (live + snapshots)
+outputBackBtn.addEventListener("click", showCapture);
+
+function renderOutput() {
+  const live = viewingCycle == null;
+  const open = openExpenses();
+  let display = null;
+  let meta;
+
+  if (live) {
+    if (open.length > 0) {
+      display = toDisplay(computeOutput(open, data.settings.people), data.settings.people);
+      const n = display.entries.length;
+      meta = `${open.length} ${open.length === 1 ? "log" : "logs"} → ${n} ${n === 1 ? "entry" : "entries"} · all paid by You`;
+    } else {
+      meta = "No open logs in this cycle yet.";
+    }
+  } else {
+    display = viewingCycle.display;
+    meta = `Finalized ${formatDay(viewingCycle.finalizedAt)} · ${viewingCycle.count} ${viewingCycle.count === 1 ? "log" : "logs"} · all paid by You`;
+  }
+
+  cycleLabelEl.hidden = !display;
+  cycleLabelEl.textContent = display?.label ?? "";
+  outputMetaEl.textContent = meta;
+
+  entriesEl.replaceChildren(...(display?.entries ?? []).map(entryCard));
+  renderBalances(display);
+  renderPersonal(display);
+
+  const canFinalize = live && open.length > 0;
+  disarmFinalize();
+  finalizeBtn.hidden = !canFinalize;
+  finalizeNote.hidden = !canFinalize;
+
+  pastSection.hidden = !live || data.cycles.length === 0;
+  if (!pastSection.hidden) {
+    cyclesList.replaceChildren(...[...data.cycles].reverse().map(cycleRow));
+  }
+}
+
+function entryCard(en, index) {
+  const card = el("article", "entry");
+
+  const head = el("div", "entry-head");
+  head.append(
+    el("span", "entry-kind" + (en.kind === "exact" ? " exact" : ""),
+      `Entry ${index + 1} · ${en.kind === "exact" ? "Exact amounts" : "Equal"}`),
+    el("strong", "entry-total", formatPaise(en.totalPaise))
+  );
+
+  const peopleLine = el("div", "entry-people", en.people.join(" + "));
+  const sharesLine = el("div", "entry-shares",
+    en.shares.map((s) => `${s.name} ${formatPaise(s.paise)}`).join(" · "));
+  card.append(head, peopleLine, sharesLine);
+
+  if (en.kind === "equal" && en.evenly) {
+    card.append(el("div", "entry-flag",
+      en.youIn ? "✓ divides evenly — tap Equally" : "✓ divides evenly — tap Equally, untick You"));
+  }
+
+  const ul = el("ul", "entry-items");
+  for (const it of en.items) {
+    const li = document.createElement("li");
+    li.append(
+      el("span", "item-name", it.sub ? `${it.name} · ${it.sub}` : it.name),
+      el("span", "item-amt", formatPaise(it.amountPaise))
+    );
+    ul.append(li);
+  }
+  card.append(ul);
+  return card;
+}
+
+function renderBalances(display) {
+  balancesEl.replaceChildren();
+  balancesEl.hidden = !display;
+  if (!display) return;
+  const line = display.balances.length
+    ? display.balances.map((b) => `${b.name} ${formatPaise(b.paise)}`).join(" · ")
+    : "No one owes anything";
+  const t = display.totals;
+  balancesEl.append(
+    el("h2", "section-title", "Balances"),
+    el("div", "balances-line", line),
+    el("div", "balances-totals",
+      `You paid ${formatPaise(t.paid)} · your share ${formatPaise(t.yourShare)} · owed to you ${formatPaise(t.owed)}`)
+  );
+}
+
+function renderPersonal(display) {
+  personalEl.replaceChildren();
+  const items = display?.personal ?? [];
+  personalEl.hidden = items.length === 0;
+  if (items.length === 0) return;
+  personalEl.append(el("h2", "section-title", "Not shared — kept out of entries"));
+  for (const it of items) {
+    const line = el("div", "personal-line");
+    line.append(el("span", null, it.name), el("span", "item-amt", formatPaise(it.amountPaise)));
+    personalEl.append(line);
+  }
+}
+
+function cycleRow(cycle) {
+  const row = el("button", "cycle-row");
+  row.type = "button";
+  const main = el("div", "cycle-row-main");
+  main.append(
+    el("div", "name", cycle.display.label),
+    el("div", "sub",
+      `finalized ${formatDay(cycle.finalizedAt)} · ${cycle.count} ${cycle.count === 1 ? "log" : "logs"} · ${cycle.display.entries.length} ${cycle.display.entries.length === 1 ? "entry" : "entries"}`)
+  );
+  row.append(main, el("span", "cycle-total", formatPaise(cycle.display.totals.paid)));
+  row.addEventListener("click", () => showCycleView(cycle));
+  return row;
+}
+
+// ---- finalize (two-tap; a mis-tap must never orphan logs)
+finalizeBtn.addEventListener("click", () => {
+  if (!finalizeArmed) {
+    finalizeArmed = true;
+    finalizeBtn.classList.add("armed");
+    finalizeBtn.textContent = "Tap again to close this cycle";
+    finalizeTimer = setTimeout(() => { disarmFinalize(); }, 4000);
+    return;
+  }
+  doFinalize();
+});
+
+function disarmFinalize() {
+  clearTimeout(finalizeTimer);
+  finalizeArmed = false;
+  finalizeBtn.classList.remove("armed");
+  finalizeBtn.textContent = "Finalize cycle";
+}
+
+function doFinalize() {
+  const open = openExpenses();
+  if (open.length === 0) return;
+  const display = toDisplay(computeOutput(open, data.settings.people), data.settings.people);
+  const cycle = { id: uid(), finalizedAt: new Date().toISOString(), count: open.length, display };
+  for (const e of open) e.cycleId = cycle.id;
+  data.cycles.push(cycle);
+  save(data); // one atomic blob write: cycle + stamps land together
+  showCycleView(cycle);
+}
+
+// ---- people (onboarding + manage)
+openPeopleBtn.addEventListener("click", () => showPeople(false));
+closePeopleBtn.addEventListener("click", () => {
+  if (activePeople().length === 0) { showPeopleHint("Add at least one person."); return; }
+  showCapture();
+});
+
+addPersonForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = addPersonInput.value.trim();
+  if (!name) return;
+  data.settings.people.push({ id: uid(), name, removed: false });
+  save(data);
+  addPersonInput.value = "";
+  showPeopleHint(null);
+  renderPeople();
+  addPersonInput.focus();
+});
+
+function renderPeople() {
+  peopleListEl.replaceChildren(...activePeople().map(personRow));
+  closePeopleBtn.disabled = activePeople().length === 0;
+}
+
+function personRow(person) {
+  const row = el("div", "person-row");
+
+  const field = document.createElement("input");
+  field.type = "text";
+  field.value = person.name;
+  field.setAttribute("aria-label", `Name for ${person.name}`);
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); field.blur(); }
+  });
+  field.addEventListener("blur", () => {
+    const name = field.value.trim();
+    if (name && name !== person.name) { person.name = name; save(data); }
+    else if (!name) { field.value = person.name; }
+  });
+
+  const remove = el("button", "person-remove", "×");
+  remove.type = "button";
+  remove.setAttribute("aria-label", `Remove ${person.name}`);
+  remove.addEventListener("click", () => {
+    if (activePeople().length <= 1) { showPeopleHint("Keep at least one person."); return; }
+    person.removed = true;
+    selectedKeys.delete(person.id);
+    save(data);
+    showPeopleHint(null);
+    renderPeople();
+  });
+
+  row.append(field, remove);
+  return row;
+}
+
+function showPeopleHint(message) {
+  peopleHint.hidden = !message;
+  peopleHint.textContent = message ?? "";
+}
+
+// ---- misc
+function formatDay(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return "Today";
+  const opts = { day: "numeric", month: "short" };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString("en-IN", opts);
+}
+
+// ---- boot
+if (data.settings.people.length === 0) showPeople(true);
+else showCapture();
+
+// ---- PWA: offline shell + home-screen install
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js");
+}

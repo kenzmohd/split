@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Split Tool — tests</title>
+</head>
+<body>
+  <pre id="out" style="font-size:1rem; padding:1rem;">running…</pre>
+  <script type="module">
+    const out = document.getElementById("out");
+    try {
+      await import("./js/parser.test.js");
+      await import("./js/money.test.js");
+      await import("./js/split.test.js");
+      await import("./js/output.test.js");
+      out.textContent = "PASS — all tests passed";
+    } catch (e) {
+      out.textContent = "FAIL — " + (e && e.message ? e.message : e);
+    }
+  </script>
+</body>
+</html>

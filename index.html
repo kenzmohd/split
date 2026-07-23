@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Capture shared expenses fast; compile them into Splitwise-ready entries.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f2">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141312">
+  <title>Split Tool</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Split">
+  <link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+  <div class="app">
+    <!-- CAPTURE -->
+    <section id="capture-view">
+      <header class="top">
+        <h1>Split Tool</h1>
+        <button type="button" class="ghost-btn" id="open-people" aria-label="Manage people">People</button>
+      </header>
+
+      <div class="capture">
+        <form id="log-form" autocomplete="off">
+          <input id="log-input" type="text" placeholder="snacks 160"
+                 autocomplete="off" autocapitalize="none" autocorrect="off"
+                 spellcheck="false" enterkeyhint="go" aria-label="Log an expense">
+          <button type="submit">Log</button>
+        </form>
+        <div class="chips" id="chips" role="group" aria-label="Who was in on this"></div>
+        <div class="preview-row">
+          <p class="preview" id="preview" aria-live="polite"></p>
+          <button type="button" class="adjust-btn" id="adjust-split" hidden>Adjust split ›</button>
+        </div>
+        <p class="hint" id="hint" aria-live="polite" hidden></p>
+      </div>
+
+      <p class="empty" id="empty">Nothing logged yet — try &ldquo;snacks 160&rdquo;.</p>
+      <ol class="expenses" id="expenses"></ol>
+    </section>
+
+    <!-- PEOPLE (onboarding + manage) -->
+    <section id="people-view" hidden>
+      <header class="top">
+        <h1 id="people-title">Your group</h1>
+        <button type="button" class="ghost-btn" id="close-people">Done</button>
+      </header>
+      <p class="people-intro" id="people-intro"></p>
+      <div class="people-list" id="people-list"></div>
+      <form id="add-person-form" autocomplete="off">
+        <input id="add-person-input" type="text" placeholder="Add a name"
+               autocomplete="off" autocapitalize="words" enterkeyhint="done"
+               aria-label="Add a person">
+        <button type="submit">Add</button>
+      </form>
+      <p class="hint" id="people-hint" aria-live="polite" hidden></p>
+    </section>
+
+    <!-- ADJUST SPLIT (exact amounts) -->
+    <section id="split-view" hidden>
+      <header class="top">
+        <h1>Adjust split</h1>
+        <button type="button" class="ghost-btn" id="split-cancel">Equal split</button>
+      </header>
+      <p class="split-context" id="split-context"></p>
+      <div class="split-rows" id="split-rows"></div>
+      <p class="remainder" id="remainder" aria-live="polite"></p>
+      <p class="split-tip">Tap a name to give them the rest.</p>
+      <button type="button" class="primary-btn" id="split-log" disabled>Log uneven split</button>
+    </section>
+
+    <!-- OUTPUT (live compile + finalized cycle snapshots) -->
+    <section id="output-view" hidden>
+      <header class="top">
+        <button type="button" class="ghost-btn" id="output-back">&lsaquo; Back</button>
+        <h1>Output</h1>
+      </header>
+      <p class="cycle-label" id="cycle-label" hidden></p>
+      <p class="cycle-meta" id="output-meta"></p>
+      <div id="output-entries"></div>
+      <section id="output-balances" hidden></section>
+      <section id="output-personal" hidden></section>
+      <button type="button" class="primary-btn" id="finalize-btn" hidden>Finalize cycle</button>
+      <p class="finalize-note" id="finalize-note" hidden>Closes these logs and starts a new cycle. The output stays viewable below.</p>
+      <section id="past-section" hidden>
+        <h2 class="section-title">Past cycles</h2>
+        <div id="cycles-list"></div>
+      </section>
+    </section>
+
+    <!-- BOTTOM BAR (capture only) -->
+    <div class="bottombar" id="bottombar" hidden>
+      <div class="bar-summary" id="bar-summary"></div>
+      <button type="button" class="bar-btn" id="bar-action">Output &rsaquo;</button>
+    </div>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
