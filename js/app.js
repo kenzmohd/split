@@ -1,8 +1,8 @@
-import { load, save } from "./store.js";
+import { load, save, pruneCycles } from "./store.js";
 import { parseLine } from "./parser.js";
 import { formatPaise, rupeesToPaise, paiseToInput } from "./money.js";
 import { previewText, rowSummary, equalShares, orderKeys, YOU, oneOffKey, isOneOff, keyName } from "./split.js";
-import { computeOutput, toDisplay } from "./output.js";
+import { computeOutput, toDisplay, outputToText } from "./output.js";
 
 const data = load();
 
@@ -38,6 +38,7 @@ const remainderEl = document.getElementById("remainder");
 const splitLogBtn = document.getElementById("split-log");
 
 const outputBackBtn = document.getElementById("output-back");
+const exportBtn = document.getElementById("export-btn");
 const cycleLabelEl = document.getElementById("cycle-label");
 const outputMetaEl = document.getElementById("output-meta");
 const entriesEl = document.getElementById("output-entries");
@@ -61,6 +62,7 @@ let addingOneOff = false;
 let splitCtx = null; // { name, amount, keys, amounts } while the exact panel is open
 let splitFields = {};
 let viewingCycle = null; // null = live output; a cycle object = snapshot view
+let shownDisplay = null; // the display currently rendered in the output view (for Export)
 let finalizeArmed = false;
 let finalizeTimer = null;
 
@@ -424,6 +426,24 @@ function onDeleteTap(id) {
 // ---- output view (live + snapshots)
 outputBackBtn.addEventListener("click", showCapture);
 
+exportBtn.addEventListener("click", () => {
+  if (!shownDisplay) return;
+  const base = (shownDisplay.label || "split-export").replace(/[^\w]+/g, "_").replace(/^_+|_+$/g, "");
+  downloadText(`${base || "split-export"}.txt`, outputToText(shownDisplay));
+});
+
+function downloadText(filename, text) {
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a");
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 function renderOutput() {
   const live = viewingCycle == null;
   const open = openExpenses();
@@ -446,6 +466,9 @@ function renderOutput() {
   cycleLabelEl.hidden = !display;
   cycleLabelEl.textContent = display?.label ?? "";
   outputMetaEl.textContent = meta;
+
+  shownDisplay = display;
+  exportBtn.hidden = !(display && (display.entries.length || display.personal.length));
 
   entriesEl.replaceChildren(...(display?.entries ?? []).map(entryCard));
   renderBalances(display);
@@ -564,7 +587,8 @@ function doFinalize() {
   const cycle = { id: uid(), finalizedAt: new Date().toISOString(), count: open.length, display };
   for (const e of open) e.cycleId = cycle.id;
   data.cycles.push(cycle);
-  save(data); // one atomic blob write: cycle + stamps land together
+  pruneCycles(data); // rolling cap: keep only the last MAX_CYCLES finalized cycles; the open cycle is immune
+  save(data); // one atomic blob write: stamps + prune land together
   showCycleView(cycle);
 }
 

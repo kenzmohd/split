@@ -1,4 +1,4 @@
-import { computeOutput, toDisplay } from "./output.js";
+import { computeOutput, toDisplay, outputToText } from "./output.js";
 import { YOU } from "./split.js";
 
 const people = [
@@ -158,6 +158,22 @@ const mk = (name, amountPaise, participants, split, day) => ({
   eq(out.label, "Shared Expenses", "empty: bare label");
   const one = computeOutput([mk("chai", 1000, [YOU, "s"], null, "07-05")], people);
   eq(one.label, "Shared Expenses_5 Jul", "same-day label");
+}
+
+// ---- outputToText: transcription-ready text block ----
+{
+  const out = computeOutput([
+    mk("groceries", 30000, [YOU, "s", "p"]),
+    mk("chai", 10000, [YOU, "s"], { type: "exact", amounts: { you: 6000, s: 4000 } }),
+  ], people);
+  const text = outputToText(toDisplay(out, people));
+  const has = (s) => { if (!text.includes(s)) throw new Error(`outputToText missing "${s}":\n${text}`); };
+  has("ENTRY 1 — Equal · ₹300");
+  has("You ₹100 · Alice ₹100 · Bob ₹100");
+  has("ENTRY 2 — Exact amounts · ₹100");
+  has("BALANCES");
+  has("Alice ₹140 · Bob ₹100");
+  has("You paid ₹400");
 }
 
 console.log("output: all tests passed");

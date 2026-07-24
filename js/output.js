@@ -1,4 +1,5 @@
 import { YOU, orderKeys, keyName, equalShares, rowSummary } from "./split.js";
+import { formatPaise } from "./money.js";
 
 const MAX_ENTRIES = 4;
 
@@ -134,4 +135,33 @@ export function toDisplay(model, people) {
     personal: model.personal.map((e) => ({ name: e.name, amountPaise: e.amountPaise })),
     totals: model.totals,
   };
+}
+
+// Render a display model as a plain-text, transcription-ready block — this is
+// what the Export button saves: readable on any device (laptop, phone Files),
+// a pre-transcription escape hatch, not a re-importable backup.
+export function outputToText(display) {
+  const m = formatPaise;
+  const lines = [display.label];
+  display.entries.forEach((en, i) => {
+    lines.push("");
+    lines.push(`ENTRY ${i + 1} — ${en.kind === "exact" ? "Exact amounts" : "Equal"} · ${m(en.totalPaise)}`);
+    lines.push(en.people.join(" + "));
+    lines.push(en.shares.map((s) => `${s.name} ${m(s.paise)}`).join(" · "));
+    if (en.kind === "equal" && en.evenly) lines.push("(divides evenly — you can enter it as split equally)");
+    for (const it of en.items) lines.push(`  ${it.name}${it.sub ? ` · ${it.sub}` : ""}  ${m(it.amountPaise)}`);
+  });
+  lines.push("", "BALANCES");
+  lines.push(
+    display.balances.length
+      ? display.balances.map((b) => `${b.name} ${m(b.paise)}`).join(" · ")
+      : "No one owes anything"
+  );
+  const t = display.totals;
+  lines.push(`You paid ${m(t.paid)} · your share ${m(t.yourShare)} · owed to you ${m(t.owed)}`);
+  if (display.personal.length) {
+    lines.push("", "NOT SHARED (kept out of entries)");
+    for (const p of display.personal) lines.push(`  ${p.name}  ${m(p.amountPaise)}`);
+  }
+  return lines.join("\n");
 }

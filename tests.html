@@ -14,6 +14,7 @@
       await import("./js/money.test.js");
       await import("./js/split.test.js");
       await import("./js/output.test.js");
+      await import("./js/store.test.js");
       out.textContent = "PASS — all tests passed";
     } catch (e) {
       out.textContent = "FAIL — " + (e && e.message ? e.message : e);

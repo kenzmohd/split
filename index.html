@@ -77,7 +77,7 @@
     <section id="output-view" hidden>
       <header class="top">
         <button type="button" class="ghost-btn" id="output-back">&lsaquo; Back</button>
-        <h1>Output</h1>
+        <button type="button" class="ghost-btn" id="export-btn" hidden>Export</button>
       </header>
       <p class="cycle-label" id="cycle-label" hidden></p>
       <p class="cycle-meta" id="output-meta"></p>
@@ -88,6 +88,7 @@
       <p class="finalize-note" id="finalize-note" hidden>Closes these logs and starts a new cycle. The output stays viewable below.</p>
       <section id="past-section" hidden>
         <h2 class="section-title">Past cycles</h2>
+        <p class="finalize-note">Only the last 3 finalized cycles are kept — older ones drop off automatically.</p>
         <div id="cycles-list"></div>
       </section>
     </section>

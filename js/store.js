@@ -29,6 +29,23 @@ export function save(data) {
   localStorage.setItem(KEY, JSON.stringify(data));
 }
 
+export const MAX_CYCLES = 3;
+
+// Rolling staging area: keep only the most recent `max` FINALIZED cycles and
+// drop the rest along with their expenses; returns the dropped cycles. The only
+// thing removed is an expense whose cycleId equals a dropped FINALIZED cycle's
+// id — open expenses have cycleId === null, which can never match, so the
+// current open cycle is structurally impossible to drop here.
+export function pruneCycles(data, max = MAX_CYCLES) {
+  const dropped = [];
+  while (data.cycles.length > max) {
+    const cycle = data.cycles.shift(); // oldest first (cycles are pushed in finalize order)
+    dropped.push(cycle);
+    data.expenses = data.expenses.filter((e) => e.cycleId !== cycle.id);
+  }
+  return dropped;
+}
+
 function migrate(data) {
   if (!data || typeof data !== "object" || typeof data.version !== "number") {
     throw new Error("unrecognized data");
