@@ -1,4 +1,4 @@
-# Split Tool
+# Split
 
 A personal, mobile-first web app for capturing shared expenses fast and compiling
 them into a few [Splitwise](https://www.splitwise.com/)-ready entries. No login, no
