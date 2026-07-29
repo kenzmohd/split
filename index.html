@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Split">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <div class="app">
@@ -47,7 +47,10 @@
     <section id="people-view" hidden>
       <header class="top">
         <h1 id="people-title">Your group</h1>
-        <button type="button" class="ghost-btn" id="close-people">Done</button>
+        <div class="top-actions">
+          <button type="button" class="icon-btn" id="how-it-works" aria-label="How it works" title="How it works">?</button>
+          <button type="button" class="ghost-btn" id="close-people">Done</button>
+        </div>
       </header>
       <p class="people-intro" id="people-intro"></p>
       <div class="people-list" id="people-list"></div>
@@ -58,6 +61,18 @@
         <button type="submit">Add</button>
       </form>
       <p class="hint" id="people-hint" aria-live="polite" hidden></p>
+    </section>
+
+    <!-- INTRO (first-run onboarding + re-openable "how it works") -->
+    <section id="intro-view" hidden>
+      <div class="intro-card" id="intro-card">
+        <div class="intro-visual" id="intro-visual"></div>
+        <h2 class="intro-title" id="intro-title"></h2>
+        <div class="intro-text" id="intro-text"></div>
+      </div>
+      <div class="intro-dots" id="intro-dots" aria-label="Intro progress"></div>
+      <button type="button" class="primary-btn" id="intro-next">Next</button>
+      <button type="button" class="intro-skip" id="intro-skip">Skip intro</button>
     </section>
 
     <!-- ADJUST SPLIT (exact amounts) -->

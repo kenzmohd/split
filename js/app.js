@@ -11,7 +11,8 @@ const captureView = document.getElementById("capture-view");
 const peopleView = document.getElementById("people-view");
 const splitView = document.getElementById("split-view");
 const outputView = document.getElementById("output-view");
-const views = [captureView, peopleView, splitView, outputView];
+const introView = document.getElementById("intro-view");
+const views = [captureView, peopleView, splitView, outputView, introView];
 
 const form = document.getElementById("log-form");
 const input = document.getElementById("log-input");
@@ -53,6 +54,15 @@ const barEl = document.getElementById("bottombar");
 const barSummary = document.getElementById("bar-summary");
 const barAction = document.getElementById("bar-action");
 
+const howItWorksBtn = document.getElementById("how-it-works");
+const introCardEl = document.getElementById("intro-card");
+const introVisualEl = document.getElementById("intro-visual");
+const introTitleEl = document.getElementById("intro-title");
+const introTextEl = document.getElementById("intro-text");
+const introDotsEl = document.getElementById("intro-dots");
+const introNextBtn = document.getElementById("intro-next");
+const introSkipBtn = document.getElementById("intro-skip");
+
 // ---- state
 let selectedKeys = new Set([YOU]);
 let confirmingId = null;
@@ -65,6 +75,8 @@ let viewingCycle = null; // null = live output; a cycle object = snapshot view
 let shownDisplay = null; // the display currently rendered in the output view (for Export)
 let finalizeArmed = false;
 let finalizeTimer = null;
+let introMode = null; // "first-run" | "manual" while the intro is showing
+let introIndex = 0;
 
 // ---- helpers
 const activePeople = () => data.settings.people.filter((p) => !p.removed);
@@ -102,6 +114,7 @@ function showPeople(onboarding) {
     ? "Add the people you share expenses with. You can edit this anytime."
     : "Add, rename, or remove people. Removed people still show on past logs.";
   closePeopleBtn.textContent = onboarding ? "Start" : "Done";
+  howItWorksBtn.hidden = onboarding; // "how it works" lives on the manage screen, not first-run setup
   showPeopleHint(null);
   renderPeople();
   addPersonInput.focus();
@@ -122,6 +135,110 @@ function showCycleView(cycle) {
   viewingCycle = cycle;
   setView(outputView);
   renderOutput();
+}
+
+// ---- intro (first-run onboarding + re-openable "how it works")
+const INTRO_CARDS = [
+  {
+    title: "Log as you spend",
+    lines: ["Log a shared expense in seconds.", "Just type what and how much."],
+    visual: introDemoLog,
+  },
+  {
+    title: "Pick who was in",
+    lines: ["Tap who shared it — add or drop anyone.", "You always paid. You're only in the split if you're selected."],
+    visual: introDemoChips,
+  },
+  {
+    title: "Send it to Splitwise",
+    lines: ["Tap Output for a tidy summary to copy into Splitwise.", "It's just your helper — everyone runs their own.", "Your data stays on your phone."],
+    visual: introDemoOutput,
+  },
+];
+
+function showIntro(mode) {
+  introMode = mode;
+  introIndex = 0;
+  setView(introView);
+  renderIntro();
+}
+
+function renderIntro() {
+  const card = INTRO_CARDS[introIndex];
+  introVisualEl.replaceChildren(card.visual());
+  introTitleEl.textContent = card.title;
+  introTextEl.replaceChildren(...card.lines.map((line) => el("p", "intro-line", line)));
+
+  introDotsEl.replaceChildren(...INTRO_CARDS.map((_, i) => {
+    const dot = el("button", "intro-dot" + (i === introIndex ? " on" : ""));
+    dot.type = "button";
+    dot.setAttribute("aria-label", `Card ${i + 1} of ${INTRO_CARDS.length}`);
+    dot.addEventListener("click", () => introGo(i));
+    return dot;
+  }));
+
+  const last = introIndex === INTRO_CARDS.length - 1;
+  introNextBtn.textContent = last ? (introMode === "first-run" ? "Get started" : "Done") : "Next";
+
+  introCardEl.classList.remove("in");
+  void introCardEl.offsetWidth; // restart the entrance animation
+  introCardEl.classList.add("in");
+}
+
+function introGo(index) {
+  if (index < 0 || index >= INTRO_CARDS.length || index === introIndex) return;
+  introIndex = index;
+  renderIntro();
+}
+
+function leaveIntro() {
+  // both Skip and finish: first-run flows into group setup; manual returns to People
+  showPeople(introMode === "first-run");
+}
+
+introNextBtn.addEventListener("click", () => {
+  if (introIndex < INTRO_CARDS.length - 1) introGo(introIndex + 1);
+  else leaveIntro();
+});
+introSkipBtn.addEventListener("click", leaveIntro);
+howItWorksBtn.addEventListener("click", () => showIntro("manual"));
+
+let introTouchX = null;
+introCardEl.addEventListener("touchstart", (e) => { introTouchX = e.changedTouches[0].clientX; }, { passive: true });
+introCardEl.addEventListener("touchend", (e) => {
+  if (introTouchX == null) return;
+  const dx = e.changedTouches[0].clientX - introTouchX;
+  introTouchX = null;
+  if (Math.abs(dx) > 40) introGo(introIndex + (dx < 0 ? 1 : -1));
+});
+
+function introDemoLog() {
+  const wrap = el("div", "intro-demo");
+  const box = el("div", "demo-input");
+  box.append(el("span", null, "snacks"), " ", el("span", "demo-amt", "160"));
+  wrap.append(box, el("div", "demo-caption", "name + amount · today’s date added for you"));
+  return wrap;
+}
+
+function introDemoChips() {
+  const wrap = el("div", "intro-demo");
+  const chips = el("div", "chips");
+  const chip = (label, on, you) => {
+    const c = el("span", "chip" + (you ? " you" : ""), label);
+    c.setAttribute("aria-pressed", String(on));
+    return c;
+  };
+  chips.append(chip("You", true, true), chip("Sid", true, false), chip("Pravin", false, false));
+  wrap.append(chips, el("div", "preview intro-preview", "You + Sid · ₹80 each"));
+  return wrap;
+}
+
+function introDemoOutput() {
+  const wrap = el("div", "intro-demo");
+  const entry = el("div", "entry demo-entry");
+  entry.append(el("div", "entry-people", "You + Sid"), el("div", "entry-shares", "₹362.50 each"));
+  wrap.append(el("div", "demo-output-btn", "Output ›"), entry);
+  return wrap;
 }
 
 // ---- capture rendering
@@ -664,7 +781,7 @@ function formatDay(iso) {
 }
 
 // ---- boot
-if (data.settings.people.length === 0) showPeople(true);
+if (data.settings.people.length === 0) showIntro("first-run");
 else showCapture();
 
 // ---- PWA: offline shell + home-screen install
