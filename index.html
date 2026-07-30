@@ -108,10 +108,19 @@
       </section>
     </section>
 
-    <!-- BOTTOM BAR (capture only) -->
-    <div class="bottombar" id="bottombar" hidden>
-      <div class="bar-summary" id="bar-summary"></div>
-      <button type="button" class="bar-btn" id="bar-action">Output &rsaquo;</button>
+    <!-- BOTTOM STACK: capture bar (capture view only) above the install strip -->
+    <div class="bottom-stack">
+      <div class="bottombar" id="bottombar" hidden>
+        <div class="bar-summary" id="bar-summary"></div>
+        <button type="button" class="bar-btn" id="bar-action">Output &rsaquo;</button>
+      </div>
+
+      <!-- install strip: while running in a browser, until dismissed.
+           Copy is platform-specific, filled in by renderInstallHint(). -->
+      <aside class="install-strip" id="install-hint" hidden>
+        <p class="install-copy" id="install-copy"></p>
+        <button type="button" class="install-dismiss" id="install-dismiss" aria-label="Dismiss install tip">&times;</button>
+      </aside>
     </div>
   </div>
   <script type="module" src="js/app.js"></script>

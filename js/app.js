@@ -31,6 +31,9 @@ const peopleListEl = document.getElementById("people-list");
 const addPersonForm = document.getElementById("add-person-form");
 const addPersonInput = document.getElementById("add-person-input");
 const peopleHint = document.getElementById("people-hint");
+const installHintEl = document.getElementById("install-hint");
+const installCopyEl = document.getElementById("install-copy");
+const installDismissBtn = document.getElementById("install-dismiss");
 
 const splitCancelBtn = document.getElementById("split-cancel");
 const splitContextEl = document.getElementById("split-context");
@@ -99,6 +102,7 @@ function currentAmount() {
 function setView(view) {
   for (const v of views) v.hidden = v !== view;
   renderBar();
+  renderInstallHint();
 }
 
 function showCapture() {
@@ -769,6 +773,57 @@ function showPeopleHint(message) {
   peopleHint.hidden = !message;
   peopleHint.textContent = message ?? "";
 }
+
+// ---- install strip (browser only, until dismissed)
+// Already pinned to the home screen? Then the tip is noise: a launched PWA
+// reports a non-browser display-mode (iOS Safari predates that, hence
+// navigator.standalone).
+function isInstalled() {
+  const mode = (q) => window.matchMedia?.(`(display-mode: ${q})`).matches === true;
+  return mode("standalone") || mode("fullscreen") || mode("minimal-ui") || navigator.standalone === true;
+}
+
+// Only the steps that apply to this device, so the strip stays one line.
+const INSTALL_STEPS = {
+  ios: "Safari → Share → Add to Home Screen",
+  android: "Chrome → menu → Install app",
+};
+const INSTALL_GENERIC = "add Split to your home screen for one-tap access";
+
+// "ios" | "android" | null (null -> generic wording, no per-platform steps)
+function devicePlatform() {
+  const hinted = navigator.userAgentData?.platform;
+  if (hinted === "Android") return "android";
+  if (hinted === "iOS") return "ios";
+
+  const ua = navigator.userAgent ?? "";
+  if (/Android/i.test(ua)) return "android";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
+  // iPadOS 13+ reports itself as macOS; the touch points give it away
+  if (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform ?? "")) return "ios";
+  // last resort: navigator.standalone exists only on iOS WebKit (same signal isInstalled uses)
+  if (navigator.standalone !== undefined) return "ios";
+  return null;
+}
+
+// Shown on every screen until they install or dismiss — the person who set up in
+// a browser and never installed is exactly who this is for.
+function renderInstallHint() {
+  const hidden = isInstalled() || data.settings.installHintDismissed === true;
+  installHintEl.hidden = hidden;
+  document.body.classList.toggle("has-install-strip", !hidden);
+  if (hidden) return;
+  installCopyEl.replaceChildren(
+    el("strong", null, "Tip:"),
+    ` ${INSTALL_STEPS[devicePlatform()] ?? INSTALL_GENERIC}`
+  );
+}
+
+installDismissBtn.addEventListener("click", () => {
+  data.settings.installHintDismissed = true;
+  save(data);
+  renderInstallHint();
+});
 
 // ---- misc
 function formatDay(iso) {

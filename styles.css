@@ -46,6 +46,11 @@ body {
   padding: calc(1rem + env(safe-area-inset-top, 0px)) 1rem 6.5rem;
 }
 
+/* keep the last row clear of the strip when it's showing */
+body.has-install-strip .app {
+  padding-bottom: 9.5rem;
+}
+
 .top {
   display: flex;
   justify-content: space-between;
@@ -654,22 +659,32 @@ h1 {
   white-space: nowrap;
 }
 
-/* ---- bottom bar ---- */
-.bottombar {
+/* ---- bottom stack: capture bar + install strip ---- */
+.bottom-stack {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 20;
+  background: var(--bg);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  pointer-events: none; /* an empty stack must never swallow taps */
+}
+
+.bottom-stack > * {
+  pointer-events: auto;
+}
+
+.bottombar {
   margin: 0 auto;
   max-width: 30rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+  padding: 0.7rem 1rem;
   background: var(--bg);
   border-top: 1px solid var(--line);
-  z-index: 20;
 }
 
 .bar-summary {
@@ -692,6 +707,46 @@ h1 {
 
 .bar-btn:active {
   transform: scale(0.97);
+}
+
+/* ---- install strip (bottom of the bottom stack) ---- */
+.install-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 0.55rem 0.65rem 0.6rem 1rem;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.install-copy {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.install-copy strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.install-dismiss {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.4rem 0.5rem;
+  margin: -0.15rem -0.15rem 0 0;
+  cursor: pointer;
+  border-radius: 8px;
 }
 
 /* ---- intro cards + how-it-works ---- */
