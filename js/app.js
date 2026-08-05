@@ -2,7 +2,7 @@ import { load, save, pruneCycles } from "./store.js";
 import { parseLine } from "./parser.js";
 import { formatPaise, rupeesToPaise, paiseToInput } from "./money.js";
 import { previewText, rowSummary, equalShares, orderKeys, YOU, oneOffKey, isOneOff, keyName } from "./split.js";
-import { computeOutput, toDisplay, outputToText } from "./output.js";
+import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
 
 const data = load();
 
@@ -575,13 +575,13 @@ function renderOutput() {
     if (open.length > 0) {
       display = toDisplay(computeOutput(open, data.settings.people), data.settings.people);
       const n = display.entries.length;
-      meta = `${open.length} ${open.length === 1 ? "log" : "logs"} → ${n} ${n === 1 ? "entry" : "entries"} · all paid by You`;
+      meta = `${open.length} ${open.length === 1 ? "log" : "logs"} → ${n} ${n === 1 ? "entry" : "entries"}`;
     } else {
       meta = "No open logs in this cycle yet.";
     }
   } else {
     display = viewingCycle.display;
-    meta = `Finalized ${formatDay(viewingCycle.finalizedAt)} · ${viewingCycle.count} ${viewingCycle.count === 1 ? "log" : "logs"} · all paid by You`;
+    meta = `Finalized ${formatDay(viewingCycle.finalizedAt)} · ${viewingCycle.count} ${viewingCycle.count === 1 ? "log" : "logs"}`;
   }
 
   cycleLabelEl.hidden = !display;
@@ -635,8 +635,84 @@ function entryCard(en, index) {
     );
     ul.append(li);
   }
-  card.append(ul);
+  const copyBtn = el("button", "entry-copy");
+  copyBtn.type = "button";
+  copyBtn.setAttribute("aria-label", `Copy items for entry ${index + 1}`);
+  copyBtn.title = "Copy items";
+  copyBtn.append(copyIcon(false));
+  copyBtn.addEventListener("click", async () => {
+    const copied = await copyText(entryItemsToText(en));
+    copyBtn.replaceChildren(copyIcon(copied));
+    copyBtn.setAttribute("aria-label", copied ? "Copied" : "Copy failed, try again");
+    copyBtn.title = copied ? "Copied" : "Copy failed, try again";
+    copyBtn.classList.toggle("copied", copied);
+    setTimeout(() => {
+      copyBtn.replaceChildren(copyIcon(false));
+      copyBtn.setAttribute("aria-label", `Copy items for entry ${index + 1}`);
+      copyBtn.title = "Copy items";
+      copyBtn.classList.remove("copied");
+    }, 1800);
+  });
+  card.append(ul, copyBtn);
   return card;
+}
+
+function copyIcon(copied) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add("entry-copy-icon");
+
+  if (copied) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M5 12.5l4.25 4.25L19 7");
+    svg.append(path);
+  } else {
+    const back = document.createElementNS(ns, "rect");
+    back.setAttribute("x", "8");
+    back.setAttribute("y", "8");
+    back.setAttribute("width", "11");
+    back.setAttribute("height", "11");
+    back.setAttribute("rx", "2");
+    const front = document.createElementNS(ns, "path");
+    front.setAttribute("d", "M16 8V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1");
+    svg.append(back, front);
+  }
+  return svg;
+}
+
+async function copyText(text) {
+  if (!text) return false;
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Mobile browsers can deny the modern API even after a user tap; use the
+      // selection-based fallback below before reporting failure.
+    }
+  }
+
+  const area = el("textarea");
+  area.value = text;
+  area.readOnly = true;
+  area.setAttribute("aria-hidden", "true");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  area.style.top = "0";
+  area.style.opacity = "0";
+  document.body.append(area);
+  area.focus();
+  area.select();
+  area.setSelectionRange(0, area.value.length);
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {}
+  area.remove();
+  return copied;
 }
 
 function renderBalances(display) {
@@ -651,7 +727,7 @@ function renderBalances(display) {
     el("h2", "section-title", "Balances"),
     el("div", "balances-line", line),
     el("div", "balances-totals",
-      `You paid ${formatPaise(t.paid)} · your share ${formatPaise(t.yourShare)} · owed to you ${formatPaise(t.owed)}`)
+      `Total ${formatPaise(t.paid)} · your share ${formatPaise(t.yourShare)} · owed to you ${formatPaise(t.owed)}`)
   );
 }
 

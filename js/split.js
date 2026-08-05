@@ -66,7 +66,7 @@ export function previewText(keys, people, amountPaise) {
       : ` · ${amountPaise % count === 0 ? "" : "~"}${formatPaise(Math.round(amountPaise / count))} each`;
 
   if (youIn) return `You + ${others.join(" + ")}${eachPart}`;
-  return `${others.join(" + ")}${eachPart}, you paid`;
+  return `${others.join(" + ")}${eachPart} · your share ₹0`;
 }
 
 // Compact "who" label for an equal-split row.
@@ -75,7 +75,7 @@ export function whoText(keys, people) {
   if (count === 0) return "—";
   if (youIn && others.length === 0) return "Just you";
   if (youIn) return ["You", ...others].join(", ");
-  return `${others.join(", ")} · you paid`;
+  return `${others.join(", ")} · your share ₹0`;
 }
 
 // Row sub-line: equal -> whoText; exact -> per-person breakdown "You ₹140, Alice ₹100".
@@ -85,7 +85,7 @@ export function rowSummary(expense, people) {
     const amounts = expense.split.amounts ?? {};
     const parts = orderKeys(keys, people).map((k) => `${keyName(k, people)} ${formatPaise(amounts[k] ?? 0)}`);
     let text = parts.join(", ") || "—";
-    if (!keys.includes(YOU)) text += " · you paid";
+    if (!keys.includes(YOU)) text += " · your share ₹0";
     return text;
   }
   return whoText(keys, people);

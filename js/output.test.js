@@ -1,4 +1,4 @@
-import { computeOutput, toDisplay, outputToText } from "./output.js";
+import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
 import { YOU } from "./split.js";
 
 const people = [
@@ -173,7 +173,45 @@ const mk = (name, amountPaise, participants, split, day) => ({
   has("ENTRY 2 — Exact amounts · ₹100");
   has("BALANCES");
   has("Alice ₹140 · Bob ₹100");
-  has("You paid ₹400");
+  has("Total ₹400");
+}
+
+// ---- entryItemsToText: exact clipboard description, one source item per line ----
+{
+  const out = computeOutput([
+    mk("diet coke", 18000, [YOU, "s"]),
+    mk("peanut butter", 12500, [YOU, "s"]),
+    mk("auto", 6800, [YOU, "s"]),
+    mk("auto", 6200, [YOU, "s"]),
+  ], people);
+  const entry = toDisplay(out, people).entries[0];
+  eq(
+    entryItemsToText(entry),
+    "diet coke — ₹180\npeanut butter — ₹125\nauto — ₹68\nauto — ₹62",
+    "copy text: repeated items stay on separate lines"
+  );
+  eq(
+    entry.items.reduce((sum, item) => sum + item.amountPaise, 0),
+    entry.totalPaise,
+    "copy text: item amounts sum to entry total"
+  );
+}
+
+// You-out remains structurally distinct, but clipboard notes contain only items.
+{
+  const out = computeOutput([
+    mk("cab", 12100, ["s", "p"]),
+    mk("snacks", 7900, ["s", "p"]),
+  ], people);
+  const entry = toDisplay(out, people).entries[0];
+  eq(entry.youIn, false, "copy text you-out: You is not a participant");
+  eqObj(entry.shares[0], { name: "You", paise: 0 }, "copy text you-out: zero share shown");
+  eq(entryItemsToText(entry), "cab — ₹121\nsnacks — ₹79", "copy text you-out: exact description");
+  eq(
+    entry.items.reduce((sum, item) => sum + item.amountPaise, 0),
+    entry.totalPaise,
+    "copy text you-out: item amounts sum to entry total"
+  );
 }
 
 console.log("output: all tests passed");

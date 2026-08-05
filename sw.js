@@ -1,12 +1,12 @@
 // Bump CACHE when the CORE list changes (added/removed/renamed files).
 // Edited file contents flow in automatically via revalidation: each load serves
 // cache first and refreshes it in the background, so changes land next load.
-const CACHE = "split-tool-v2";
+const CACHE = "split-tool-v3";
 const CORE = [
   "./",
   "./index.html",
   "./styles.css?v=4",
-  "./js/app.js",
+  "./js/app.js?v=2",
   "./js/store.js",
   "./js/parser.js",
   "./js/money.js",

@@ -16,7 +16,7 @@ const eqObj = (got, want, msg) => {
 // preview line
 eq(previewText([YOU, "s"], people, 16000), "You + Alice · ₹80 each", "you+sid");
 eq(previewText([YOU, "s", "p"], people, 30000), "You + Alice + Bob · ₹100 each", "3-way");
-eq(previewText(["s", "p"], people, 24000), "Alice + Bob · ₹120 each, you paid", "you out");
+eq(previewText(["s", "p"], people, 24000), "Alice + Bob · ₹120 each · your share ₹0", "you out");
 eq(previewText([YOU], people, 16000), "Just you · ₹160 · not shared", "just you + amount");
 eq(previewText([YOU], people, null), "Tap who was in on this", "just you resting");
 eq(previewText([], people, 16000), "Tap who was in on this", "empty selection");
@@ -25,7 +25,7 @@ eq(previewText([YOU, "s", "p"], people, 10000), "You + Alice + Bob · ~₹33.33 
 
 // row label (equal)
 eq(whoText([YOU, "s"], people), "You, Alice", "who you+sid");
-eq(whoText(["s", "p"], people), "Alice, Bob · you paid", "who you out");
+eq(whoText(["s", "p"], people), "Alice, Bob · your share ₹0", "who you out");
 eq(whoText([YOU], people), "Just you", "who just you");
 eq(whoText([], people), "—", "who empty");
 
@@ -38,7 +38,7 @@ eqObj(equalShares(10000, ["s", "p", "v"]), { s: 3334, p: 3333, v: 3333 }, "you-o
 
 // row summary (exact shows breakdown, flags you-out)
 eq(rowSummary({ participants: [YOU, "s"], split: { type: "even" } }, people), "You, Alice", "rowsum even");
-eq(rowSummary({ participants: ["s", "p"], split: { type: "even" } }, people), "Alice, Bob · you paid", "rowsum even you-out");
+eq(rowSummary({ participants: ["s", "p"], split: { type: "even" } }, people), "Alice, Bob · your share ₹0", "rowsum even you-out");
 eq(
   rowSummary({ participants: [YOU, "s"], split: { type: "exact", amounts: { you: 14000, s: 10000 } } }, people),
   "You ₹140, Alice ₹100",
@@ -46,7 +46,7 @@ eq(
 );
 eq(
   rowSummary({ participants: ["s"], split: { type: "exact", amounts: { s: 12000 } } }, people),
-  "Alice ₹120 · you paid",
+  "Alice ₹120 · your share ₹0",
   "rowsum exact you-out"
 );
 

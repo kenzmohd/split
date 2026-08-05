@@ -137,6 +137,14 @@ export function toDisplay(model, people) {
   };
 }
 
+// One Splitwise notes field per output entry. Keep this separate from the DOM:
+// flex layout and nested elements must never decide where clipboard line breaks go.
+export function entryItemsToText(entry) {
+  return (entry?.items ?? [])
+    .map((item) => `${item.name} — ${formatPaise(item.amountPaise)}`)
+    .join("\n");
+}
+
 // Render a display model as a plain-text, transcription-ready block — this is
 // what the Export button saves: readable on any device (laptop, phone Files),
 // a pre-transcription escape hatch, not a re-importable backup.
@@ -158,7 +166,7 @@ export function outputToText(display) {
       : "No one owes anything"
   );
   const t = display.totals;
-  lines.push(`You paid ${m(t.paid)} · your share ${m(t.yourShare)} · owed to you ${m(t.owed)}`);
+  lines.push(`Total ${m(t.paid)} · your share ${m(t.yourShare)} · owed to you ${m(t.owed)}`);
   if (display.personal.length) {
     lines.push("", "NOT SHARED (kept out of entries)");
     for (const p of display.personal) lines.push(`  ${p.name}  ${m(p.amountPaise)}`);
