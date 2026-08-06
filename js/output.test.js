@@ -1,5 +1,5 @@
 import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
-import { YOU } from "./split.js";
+import { YOU, equalShares, orderKeys } from "./split.js";
 
 const people = [
   { id: "s", name: "Alice" },
@@ -26,6 +26,51 @@ const mk = (name, amountPaise, participants, split, day) => ({
   cycleId: null,
 });
 
+// Reference implementation of the pre-unification balance calculation:
+// equal items grouped by set, all exact amounts accumulated separately.
+const legacyBalances = (expenses) => {
+  const equalGroups = new Map();
+  const balances = new Map();
+  const add = (key, paise) => balances.set(key, (balances.get(key) || 0) + paise);
+
+  for (const expense of expenses) {
+    const others = expense.participants.filter((key) => key !== YOU);
+    if (others.length === 0) continue;
+    if (expense.split?.type === "exact") {
+      for (const [key, paise] of Object.entries(expense.split.amounts ?? {})) {
+        if (key !== YOU) add(key, paise);
+      }
+      continue;
+    }
+    const keys = orderKeys(expense.participants, people);
+    const signature = keys.join("|");
+    const group = equalGroups.get(signature) ?? { keys, total: 0 };
+    group.total += expense.amountPaise;
+    equalGroups.set(signature, group);
+  }
+
+  for (const group of equalGroups.values()) {
+    const shares = equalShares(group.total, group.keys);
+    for (const key of group.keys) if (key !== YOU) add(key, shares[key]);
+  }
+
+  return orderKeys([...balances.keys()], people)
+    .map((key) => ({ key, paise: balances.get(key) }))
+    .filter((balance) => balance.paise !== 0);
+};
+
+const assertUniqueSets = (output, message) => {
+  const signatures = output.entries.map((entry) => entry.keys.join("|"));
+  eq(new Set(signatures).size, signatures.length, message);
+};
+
+const assertItemTotals = (output, message) => {
+  output.entries.forEach((entry, index) => {
+    const itemTotal = entry.items.reduce((sum, item) => sum + item.amountPaise, 0);
+    eq(itemTotal, entry.totalPaise, `${message}: entry ${index + 1}`);
+  });
+};
+
 // ---- worked example (acceptance test) ----
 {
   const expenses = [
@@ -41,27 +86,73 @@ const mk = (name, amountPaise, participants, split, day) => ({
   ];
   const out = computeOutput(expenses, people);
 
-  eq(out.entries.length, 3, "worked: 3 entries");
-  const [e0, e1, e2] = out.entries;
+  eq(out.entries.length, 2, "worked: mixed set merges to 2 entries");
+  const [e0, e1] = out.entries;
   eq(e0.kind, "equal", "worked: e0 kind");
-  eq(e0.totalPaise, 72500, "worked: e0 total 725");
-  eqObj(e0.shares, [{ key: YOU, paise: 36250 }, { key: "s", paise: 36250 }], "worked: e0 shares 362.50");
+  eq(e0.totalPaise, 30000, "worked: e0 total 300");
+  eqObj(e0.shares.map((s) => s.paise), [10000, 10000, 10000], "worked: e0 100 each");
   eq(e0.evenly, true, "worked: e0 evenly");
-  eq(e0.items.length, 7, "worked: e0 7 items");
-  eq(e1.totalPaise, 30000, "worked: e1 total 300");
-  eqObj(e1.shares.map((s) => s.paise), [10000, 10000, 10000], "worked: e1 100 each");
-  eq(e1.evenly, true, "worked: e1 evenly");
-  eq(e2.kind, "exact", "worked: e2 exact");
-  eq(e2.totalPaise, 24000, "worked: e2 total 240");
-  eqObj(e2.shares, [{ key: YOU, paise: 14000 }, { key: "s", paise: 10000 }], "worked: e2 140/100");
+  eq(e1.kind, "exact", "worked: mixed group is exact");
+  eq(e1.totalPaise, 96500, "worked: merged total 965");
+  eqObj(e1.shares, [{ key: YOU, paise: 50250 }, { key: "s", paise: 46250 }], "worked: merged shares");
+  eq(e1.evenly, false, "worked: merged exact never flagged evenly");
+  eq(e1.items.length, 8, "worked: merged exact has all 8 items");
+  assertUniqueSets(out, "worked: participant set appears once");
+  assertItemTotals(out, "worked: item amounts sum to entry total");
 
   eqObj(out.balances, [{ key: "s", paise: 56250 }, { key: "p", paise: 10000 }], "worked: balances Alice 562.50 Bob 100");
   eqObj(out.totals, { paid: 126500, owed: 66250, yourShare: 60250 }, "worked: totals");
   eq(out.label, "Shared Expenses_28 Jun - 5 Jul", "worked: label");
 
   const disp = toDisplay(out, people);
-  eqObj(disp.entries[0].shares, [{ name: "You", paise: 36250 }, { name: "Alice", paise: 36250 }], "worked: display shares");
+  eqObj(disp.entries[1].shares, [{ name: "You", paise: 50250 }, { name: "Alice", paise: 46250 }], "worked: display merged shares");
   eqObj(disp.balances, [{ name: "Alice", paise: 56250 }, { name: "Bob", paise: 10000 }], "worked: display balances");
+}
+
+// ---- mixed set: one exact entry, legacy balances and rounding unchanged ----
+{
+  const expenses = [
+    mk("tea", 10000, [YOU, "s"]),
+    mk("auto", 20001, [YOU, "s"]),
+    mk("snacks", 24000, [YOU, "s"], { type: "exact", amounts: { you: 14000, s: 10000 } }),
+  ];
+  const before = legacyBalances(expenses);
+  const after = computeOutput(expenses, people);
+  eq(after.entries.length, 1, "mixed: exactly one entry");
+  eq(after.entries[0].kind, "exact", "mixed: exact mode wins");
+  eqObj(after.entries[0].shares, [{ key: YOU, paise: 29001 }, { key: "s", paise: 25000 }], "mixed: old equal rounding retained");
+  eqObj(after.balances, before, "mixed: balances identical to old logic");
+  eq(entryItemsToText(toDisplay(after, people).entries[0]), "tea — ₹100\nauto — ₹200.01\nsnacks — ₹240", "mixed: copy text includes every item");
+}
+
+// ---- no participant set can appear twice, before or after collapse ----
+{
+  const shapes = [
+    [
+      mk("a1", 10000, [YOU, "s"]),
+      mk("a2", 12000, [YOU, "s"], { type: "exact", amounts: { you: 7000, s: 5000 } }),
+      mk("b", 20000, [YOU, "p"]),
+      mk("c", 30000, [YOU, "s", "p"]),
+    ],
+    [
+      mk("a", 10000, [YOU, "s"]),
+      mk("b", 20000, [YOU, "p"]),
+      mk("c", 30000, [YOU, "s", "p"]),
+      mk("d", 40000, [YOU, "v"]),
+      mk("e", 50000, [YOU, "s", "v"]),
+    ],
+    [
+      mk("x1", 11000, ["s", "p"]),
+      mk("x2", 13000, ["s", "p"], { type: "exact", amounts: { s: 8000, p: 5000 } }),
+      mk("y", 17000, [YOU, "v"], { type: "exact", amounts: { you: 9000, v: 8000 } }),
+    ],
+  ];
+  shapes.forEach((expenses, index) => {
+    const output = computeOutput(expenses, people);
+    assertUniqueSets(output, `unique sets: shape ${index + 1}`);
+    assertItemTotals(output, `unique sets: shape ${index + 1} item totals`);
+    if (index === 1) eq(output.entries.length <= 4, true, "unique sets: collapsed shape stays within cap");
+  });
 }
 
 // ---- rounding: payer absorbs the whole remainder ----
@@ -98,7 +189,7 @@ const mk = (name, amountPaise, participants, split, day) => ({
   eq(toDisplay(out, people).entries[0].youIn, true, "exact-zero: youIn true");
 }
 
-// ---- collapse: 6 equal sets + exact -> 4 entries, balances preserved ----
+// ---- collapse after per-set grouping -> 4 entries, balances preserved ----
 {
   const expenses = [
     mk("a", 10000, [YOU, "s"]),
@@ -110,11 +201,18 @@ const mk = (name, amountPaise, participants, split, day) => ({
     mk("g", 24000, [YOU, "s"], { type: "exact", amounts: { you: 14000, s: 10000 } }),
   ];
   const out = computeOutput(expenses, people);
-  eq(out.entries.length, 4, "collapse: 7 -> 4");
-  const last = out.entries[3];
-  eq(last.kind, "exact", "collapse: last is exact");
-  eq(last.totalPaise, 84000, "collapse: exact absorbed a+b+c+g");
-  eq(last.items.length, 4, "collapse: exact has 4 items");
+  eqObj(out.balances, legacyBalances(expenses), "collapse: balances identical to old logic");
+  eq(out.entries.length, 4, "collapse: 6 per-set entries -> 4");
+  const folded = out.entries.find((entry) => entry.kind === "exact" && entry.items.length === 3);
+  eq(Boolean(folded), true, "collapse: folded exact exists");
+  eq(folded.totalPaise, 140000, "collapse: b+c folded, matching union f absorbed");
+  eqObj(
+    folded.shares,
+    [{ key: YOU, paise: 55000 }, { key: "p", paise: 40000 }, { key: "v", paise: 45000 }],
+    "collapse: folded shares added without rounding"
+  );
+  assertUniqueSets(out, "collapse: participant sets stay unique");
+  assertItemTotals(out, "collapse: item amounts sum to entry total");
   eqObj(
     out.balances,
     [{ key: "s", paise: 45000 }, { key: "p", paise: 50000 }, { key: "v", paise: 65000 }],
@@ -123,7 +221,7 @@ const mk = (name, amountPaise, participants, split, day) => ({
   eq(out.totals.owed, 160000, "collapse: owed sum");
 }
 
-// ---- collapse with no exact: 5 equal sets -> 3 equal + new exact = 4 ----
+// ---- collapse with no exact: matching union is absorbed to avoid a duplicate set ----
 {
   const expenses = [
     mk("a", 10000, [YOU, "s"]),
@@ -133,12 +231,15 @@ const mk = (name, amountPaise, participants, split, day) => ({
     mk("e", 50000, [YOU, "s", "v"]),
   ];
   const out = computeOutput(expenses, people);
-  eq(out.entries.length, 4, "collapse2: 5 -> 4");
-  eq(out.entries.filter((e) => e.kind === "equal").length, 3, "collapse2: 3 equal survive");
-  const ex = out.entries[3];
+  eqObj(out.balances, legacyBalances(expenses), "collapse2: balances identical to old logic");
+  eq(out.entries.length, 3, "collapse2: 5 -> 3 after matching union is absorbed");
+  eq(out.entries.filter((e) => e.kind === "equal").length, 2, "collapse2: 2 equal survive");
+  const ex = out.entries.find((entry) => entry.kind === "exact");
   eq(ex.kind, "exact", "collapse2: exact created");
-  eq(ex.totalPaise, 30000, "collapse2: a+b folded");
-  eqObj(ex.shares, [{ key: YOU, paise: 15000 }, { key: "s", paise: 5000 }, { key: "p", paise: 10000 }], "collapse2: folded shares");
+  eq(ex.totalPaise, 70000, "collapse2: a+b folded and matching d absorbed");
+  eqObj(ex.shares, [{ key: YOU, paise: 28334 }, { key: "s", paise: 18333 }, { key: "p", paise: 23333 }], "collapse2: folded shares");
+  assertUniqueSets(out, "collapse2: participant sets stay unique");
+  assertItemTotals(out, "collapse2: item amounts sum to entry total");
 }
 
 // ---- personal (just-you) logs: out of entries, in totals ----

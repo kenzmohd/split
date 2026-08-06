@@ -16,66 +16,20 @@ export function computeOutput(expenses, people) {
     (others.length === 0 ? personal : shared).push(e);
   }
 
-  const equalGroups = new Map(); // canonical participant-set -> group
-  let exact = null; // single roll-up: { sums: Map(key -> paise), items: [] }
-  const ensureExact = () => (exact ??= { sums: new Map(), items: [] });
-
+  // One group per exact participant set, regardless of split mode. A set can
+  // therefore produce only one base entry.
+  const setGroups = new Map();
   for (const e of shared) {
-    if (e.split?.type === "exact") {
-      ensureExact();
-      for (const [k, p] of Object.entries(e.split.amounts ?? {})) addTo(exact.sums, k, p);
-      exact.items.push(e);
-    } else {
-      const keys = orderKeys(e.participants, people);
-      const ck = keys.join("|");
-      const g = equalGroups.get(ck) ?? { keys, items: [], total: 0 };
-      g.items.push(e);
-      g.total += e.amountPaise;
-      equalGroups.set(ck, g);
-    }
+    const keys = orderKeys(e.participants, people);
+    const ck = keys.join("|");
+    const group = setGroups.get(ck) ?? { keys, items: [] };
+    group.items.push(e);
+    setGroups.set(ck, group);
   }
 
-  // Collapse: fold the least-consolidating equal groups (fewest items, then
-  // smallest total) into the exact roll-up until we're at MAX_ENTRIES.
-  let groups = [...equalGroups.values()];
-  const count = () => groups.length + (exact ? 1 : 0);
-  if (count() > MAX_ENTRIES) {
-    groups.sort((a, b) => a.items.length - b.items.length || a.total - b.total);
-    while (count() > MAX_ENTRIES && groups.length > 0) {
-      const g = groups.shift();
-      ensureExact();
-      const shares = equalShares(g.total, g.keys);
-      for (const k of g.keys) addTo(exact.sums, k, shares[k]);
-      exact.items.push(...g.items);
-    }
-  }
-
-  const entries = groups
-    .slice()
-    .sort((a, b) => b.items.length - a.items.length || b.total - a.total)
-    .map((g) => {
-      const shares = equalShares(g.total, g.keys);
-      return {
-        kind: "equal",
-        totalPaise: g.total,
-        keys: g.keys,
-        shares: g.keys.map((k) => ({ key: k, paise: shares[k] })),
-        evenly: g.total % g.keys.length === 0,
-        items: g.items,
-      };
-    });
-
-  if (exact) {
-    const keys = orderKeys([...exact.sums.keys()], people);
-    entries.push({
-      kind: "exact",
-      totalPaise: [...exact.sums.values()].reduce((a, b) => a + b, 0),
-      keys,
-      shares: keys.map((k) => ({ key: k, paise: exact.sums.get(k) })),
-      evenly: false,
-      items: exact.items,
-    });
-  }
+  let entries = [...setGroups.values()].map(groupToEntry);
+  entries = collapseEntries(entries, people);
+  entries.sort(entryDisplayOrder);
 
   const balMap = new Map();
   for (const en of entries) {
@@ -94,6 +48,102 @@ export function computeOutput(expenses, people) {
   const end = times[times.length - 1] ?? null;
 
   return { entries, balances, personal, totals, start, end, label: makeLabel(start, end) };
+}
+
+function groupToEntry(group) {
+  const totalPaise = group.items.reduce((sum, item) => sum + item.amountPaise, 0);
+  const exactItems = group.items.filter((item) => item.split?.type === "exact");
+
+  if (exactItems.length === 0) {
+    const amounts = equalShares(totalPaise, group.keys);
+    return {
+      kind: "equal",
+      totalPaise,
+      keys: group.keys,
+      shares: group.keys.map((key) => ({ key, paise: amounts[key] })),
+      evenly: totalPaise % group.keys.length === 0,
+      items: group.items,
+    };
+  }
+
+  const sums = new Map();
+  const evenTotal = group.items
+    .filter((item) => item.split?.type !== "exact")
+    .reduce((sum, item) => sum + item.amountPaise, 0);
+
+  // Preserve the pre-merge balance exactly: equal expenses for a set were
+  // historically combined first and rounded once, so expand that same subtotal
+  // with equalShares before adding the stored exact amounts. Never re-round.
+  if (evenTotal > 0) {
+    const evenAmounts = equalShares(evenTotal, group.keys);
+    for (const key of group.keys) addTo(sums, key, evenAmounts[key]);
+  }
+  for (const item of exactItems) {
+    for (const key of group.keys) addTo(sums, key, item.split.amounts?.[key] ?? 0);
+  }
+
+  return exactEntry(group.keys, sums, group.items);
+}
+
+function exactEntry(keys, sums, items) {
+  return {
+    kind: "exact",
+    totalPaise: [...sums.values()].reduce((sum, amount) => sum + amount, 0),
+    keys,
+    shares: keys.map((key) => ({ key, paise: sums.get(key) ?? 0 })),
+    evenly: false,
+    items,
+  };
+}
+
+// Collapse only after all per-set entries exist. We combine the least useful
+// entries (fewest items, then smallest total) into one exact entry and add their
+// already-computed shares, so collapse cannot change a balance by even one paise.
+function collapseEntries(baseEntries, people) {
+  if (baseEntries.length <= MAX_ENTRIES) return baseEntries;
+
+  const remaining = baseEntries.slice();
+  let collapsed = null;
+  const rank = (a, b) => a.items.length - b.items.length || a.totalPaise - b.totalPaise;
+
+  while (remaining.length + (collapsed ? 1 : 0) > MAX_ENTRIES) {
+    remaining.sort(rank);
+    if (!collapsed) {
+      collapsed = mergeExactEntries([remaining.shift(), remaining.shift()], people);
+    } else {
+      collapsed = mergeExactEntries([collapsed, remaining.shift()], people);
+    }
+
+    // A union can equal another base participant set (for example {You,A} +
+    // {You,B} = {You,A,B}). Absorb that entry too so no set appears twice.
+    let duplicateIndex = remaining.findIndex((entry) => sameSet(entry.keys, collapsed.keys));
+    while (duplicateIndex !== -1) {
+      collapsed = mergeExactEntries([collapsed, remaining.splice(duplicateIndex, 1)[0]], people);
+      duplicateIndex = remaining.findIndex((entry) => sameSet(entry.keys, collapsed.keys));
+    }
+  }
+
+  return collapsed ? [...remaining, collapsed] : remaining;
+}
+
+function mergeExactEntries(entries, people) {
+  const sums = new Map();
+  const keySet = new Set();
+  const items = [];
+  for (const entry of entries) {
+    for (const key of entry.keys) keySet.add(key);
+    for (const share of entry.shares) addTo(sums, share.key, share.paise);
+    items.push(...entry.items);
+  }
+  const keys = orderKeys([...keySet], people);
+  return exactEntry(keys, sums, items);
+}
+
+const sameSet = (a, b) => a.length === b.length && a.every((key, index) => key === b[index]);
+
+function entryDisplayOrder(a, b) {
+  const kindOrder = Number(a.kind === "exact") - Number(b.kind === "exact");
+  return kindOrder || b.items.length - a.items.length || b.totalPaise - a.totalPaise;
 }
 
 export function makeLabel(start, end) {
