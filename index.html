@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Split">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <div class="app">
@@ -29,8 +29,11 @@
           <input id="log-input" type="text" placeholder="snacks 160"
                  autocomplete="off" autocapitalize="none" autocorrect="off"
                  spellcheck="false" enterkeyhint="go" aria-label="Log an expense">
+          <button type="button" class="calculator-trigger" id="capture-calculator"
+                  aria-label="Open calculator for expense amount" title="Calculator"></button>
           <button type="submit">Log</button>
         </form>
+        <p class="math-preview" id="math-preview" aria-live="polite" hidden></p>
         <div class="chips" id="chips" role="group" aria-label="Who was in on this"></div>
         <div class="preview-row">
           <p class="preview" id="preview" aria-live="polite"></p>
@@ -123,6 +126,42 @@
       </aside>
     </div>
   </div>
-  <script type="module" src="js/app.js?v=2"></script>
+
+  <!-- Ephemeral calculator: opening it dismisses the mobile keyboard so the
+       bottom sheet and its transfer action always remain reachable. -->
+  <div class="calculator-overlay" id="calculator-overlay" hidden>
+    <section class="calculator-sheet" role="dialog" aria-modal="true" aria-labelledby="calculator-title">
+      <div class="calculator-head">
+        <h2 id="calculator-title">Calculator</h2>
+        <button type="button" class="calculator-close" id="calculator-close" aria-label="Close calculator">&times;</button>
+      </div>
+      <div class="calculator-expression" id="calculator-expression" aria-label="Calculator expression">0</div>
+      <div class="calculator-result" id="calculator-result" aria-live="polite">Enter an amount</div>
+      <div class="calculator-keypad" id="calculator-keypad">
+        <button type="button" data-calc-key="7">7</button>
+        <button type="button" data-calc-key="8">8</button>
+        <button type="button" data-calc-key="9">9</button>
+        <button type="button" class="operator" data-calc-key="÷">÷</button>
+        <button type="button" data-calc-key="4">4</button>
+        <button type="button" data-calc-key="5">5</button>
+        <button type="button" data-calc-key="6">6</button>
+        <button type="button" class="operator" data-calc-key="×">×</button>
+        <button type="button" data-calc-key="1">1</button>
+        <button type="button" data-calc-key="2">2</button>
+        <button type="button" data-calc-key="3">3</button>
+        <button type="button" class="operator" data-calc-key="−">−</button>
+        <button type="button" class="utility" data-calc-action="clear">C</button>
+        <button type="button" data-calc-key="0">0</button>
+        <button type="button" data-calc-key=".">.</button>
+        <button type="button" class="operator" data-calc-key="+">+</button>
+      </div>
+      <div class="calculator-actions">
+        <button type="button" class="calculator-backspace" id="calculator-backspace">Delete last</button>
+        <button type="button" class="primary-btn calculator-use" id="calculator-use" disabled>Use this amount</button>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

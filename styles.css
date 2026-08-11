@@ -123,7 +123,7 @@ h1 {
   border-color: var(--accent);
 }
 
-#log-form button,
+#log-form button[type="submit"],
 #add-person-form button {
   font: inherit;
   font-size: 1rem;
@@ -136,9 +136,51 @@ h1 {
   cursor: pointer;
 }
 
-#log-form button:active,
+#log-form button[type="submit"]:active,
 #add-person-form button:active {
   transform: scale(0.97);
+}
+
+.calculator-trigger {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  min-height: 2.8rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.calculator-trigger:active {
+  transform: scale(0.97);
+  background: var(--flash);
+}
+
+.calculator-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.math-preview {
+  margin: 0.38rem 0.25rem 0;
+  color: var(--accent);
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.math-preview.invalid {
+  color: var(--danger);
 }
 
 /* ---- chips ---- */
@@ -426,6 +468,12 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.split-row .calculator-trigger {
+  width: 2.55rem;
+  min-height: 2.55rem;
+  border-radius: 10px;
+}
+
 .split-amount {
   flex: none;
   width: 6.5rem;
@@ -489,6 +537,148 @@ h1 {
 
 .primary-btn:not(:disabled):active {
   transform: scale(0.99);
+}
+
+/* ---- ephemeral calculator bottom sheet ---- */
+body.calculator-open {
+  overflow: hidden;
+}
+
+.calculator-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 100dvh;
+  background: rgb(0 0 0 / 0.38);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.calculator-sheet {
+  width: min(100%, 30rem);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.16);
+}
+
+.calculator-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.calculator-head h2 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.calculator-close {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 0.35rem 0.45rem;
+  cursor: pointer;
+}
+
+.calculator-expression {
+  min-height: 3.25rem;
+  margin-top: 0.45rem;
+  overflow-x: auto;
+  color: var(--text);
+  font-size: 1.65rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-result {
+  min-height: 1.3rem;
+  margin: 0.15rem 0 0.75rem;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-result.invalid {
+  color: var(--danger);
+}
+
+.calculator-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.45rem;
+}
+
+.calculator-keypad button {
+  min-height: 3rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.calculator-keypad button:active {
+  transform: scale(0.97);
+}
+
+.calculator-keypad .operator {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  color: var(--accent);
+}
+
+.calculator-keypad .utility {
+  color: var(--danger);
+}
+
+.calculator-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.8rem;
+}
+
+.calculator-backspace {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.9rem 0.8rem;
+  cursor: pointer;
+}
+
+.calculator-use {
+  flex: 1;
+  margin-top: 0;
+}
+
+@media (max-height: 34rem) {
+  .calculator-keypad button { min-height: 2.55rem; }
+  .calculator-expression { min-height: 2.5rem; font-size: 1.4rem; }
+  .calculator-result { margin-bottom: 0.45rem; }
 }
 
 /* ---- output view ---- */

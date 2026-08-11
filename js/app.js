@@ -1,6 +1,6 @@
 import { load, save, pruneCycles } from "./store.js";
-import { parseLine } from "./parser.js";
-import { formatPaise, rupeesToPaise, paiseToInput } from "./money.js";
+import { parseLine, inlineMathFromLine, replaceLineAmount } from "./parser.js";
+import { formatPaise, rupeesToPaise, paiseToInput, evaluateRupeeExpression } from "./money.js";
 import { previewText, rowSummary, equalShares, orderKeys, YOU, oneOffKey, isOneOff, keyName } from "./split.js";
 import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
 
@@ -17,6 +17,8 @@ const views = [captureView, peopleView, splitView, outputView, introView];
 const form = document.getElementById("log-form");
 const input = document.getElementById("log-input");
 const hint = document.getElementById("hint");
+const mathPreviewEl = document.getElementById("math-preview");
+const captureCalculatorBtn = document.getElementById("capture-calculator");
 const listEl = document.getElementById("expenses");
 const emptyEl = document.getElementById("empty");
 const chipsEl = document.getElementById("chips");
@@ -66,6 +68,15 @@ const introDotsEl = document.getElementById("intro-dots");
 const introNextBtn = document.getElementById("intro-next");
 const introSkipBtn = document.getElementById("intro-skip");
 
+const calculatorOverlay = document.getElementById("calculator-overlay");
+const calculatorTitle = document.getElementById("calculator-title");
+const calculatorCloseBtn = document.getElementById("calculator-close");
+const calculatorExpressionEl = document.getElementById("calculator-expression");
+const calculatorResultEl = document.getElementById("calculator-result");
+const calculatorKeypad = document.getElementById("calculator-keypad");
+const calculatorBackspaceBtn = document.getElementById("calculator-backspace");
+const calculatorUseBtn = document.getElementById("calculator-use");
+
 // ---- state
 let selectedKeys = new Set([YOU]);
 let confirmingId = null;
@@ -80,6 +91,9 @@ let finalizeArmed = false;
 let finalizeTimer = null;
 let introMode = null; // "first-run" | "manual" while the intro is showing
 let introIndex = 0;
+let calculatorTarget = null; // { apply(paise), label }; discarded whenever the sheet closes
+let calculatorExpression = "";
+let calculatorResultPaise = null;
 
 // ---- helpers
 const activePeople = () => data.settings.people.filter((p) => !p.removed);
@@ -97,6 +111,143 @@ function currentAmount() {
   const parsed = parseLine(input.value.trim());
   return parsed.ok ? parsed.amountPaise : null;
 }
+
+function calculatorIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.classList.add("calculator-icon");
+
+  const body = document.createElementNS(ns, "rect");
+  body.setAttribute("x", "5");
+  body.setAttribute("y", "3");
+  body.setAttribute("width", "14");
+  body.setAttribute("height", "18");
+  body.setAttribute("rx", "2");
+  const screen = document.createElementNS(ns, "path");
+  screen.setAttribute("d", "M8 7h8v3H8z");
+  const keys = document.createElementNS(ns, "path");
+  keys.setAttribute("d", "M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01");
+  svg.append(body, screen, keys);
+  return svg;
+}
+
+captureCalculatorBtn.append(calculatorIcon());
+
+// ---- calculator (shared by capture and every exact-split amount field)
+function openCalculator({ initial = "", label, apply }) {
+  calculatorTarget = { apply, label };
+  calculatorExpression = initial;
+  calculatorTitle.textContent = label;
+  document.activeElement?.blur(); // dismiss iOS/Android keyboards before the bottom sheet opens
+  calculatorOverlay.hidden = false;
+  document.body.classList.add("calculator-open");
+  renderCalculator();
+}
+
+function closeCalculator() {
+  calculatorOverlay.hidden = true;
+  document.body.classList.remove("calculator-open");
+  calculatorTarget = null;
+  calculatorExpression = "";
+  calculatorResultPaise = null;
+}
+
+function renderCalculator() {
+  calculatorExpressionEl.textContent = calculatorExpression || "0";
+  calculatorExpressionEl.scrollLeft = calculatorExpressionEl.scrollWidth;
+  calculatorResultPaise = null;
+  calculatorResultEl.classList.remove("invalid");
+
+  if (!calculatorExpression) {
+    calculatorResultEl.textContent = "Enter an amount";
+  } else if (isOperator(calculatorExpression.slice(-1))) {
+    calculatorResultEl.textContent = "Keep going";
+  } else {
+    const result = evaluateRupeeExpression(calculatorExpression);
+    if (result.ok) {
+      calculatorResultPaise = result.paise;
+      calculatorResultEl.textContent = `= ${formatPaise(result.paise)}`;
+    } else {
+      calculatorResultEl.textContent = result.error;
+      calculatorResultEl.classList.add("invalid");
+    }
+  }
+  calculatorUseBtn.disabled = calculatorResultPaise == null;
+}
+
+function appendCalculatorKey(key) {
+  if (isOperator(key)) {
+    if (!calculatorExpression) return;
+    if (isOperator(calculatorExpression.slice(-1))) {
+      calculatorExpression = calculatorExpression.slice(0, -1) + key;
+    } else {
+      calculatorExpression += key;
+    }
+  } else if (key === ".") {
+    const numberParts = calculatorExpression.split(/[+\-−×*÷/]/);
+    const currentNumber = numberParts[numberParts.length - 1];
+    if (currentNumber.includes(".")) return;
+    calculatorExpression += currentNumber ? "." : "0.";
+  } else {
+    calculatorExpression += key;
+  }
+  renderCalculator();
+}
+
+function isOperator(value) {
+  return value != null && "+-−*×/÷".includes(value);
+}
+
+calculatorKeypad.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.calcAction === "clear") {
+    calculatorExpression = "";
+    renderCalculator();
+    return;
+  }
+  if (button.dataset.calcKey) appendCalculatorKey(button.dataset.calcKey);
+});
+
+calculatorBackspaceBtn.addEventListener("click", () => {
+  calculatorExpression = calculatorExpression.slice(0, -1);
+  renderCalculator();
+});
+
+calculatorUseBtn.addEventListener("click", () => {
+  if (calculatorResultPaise == null || !calculatorTarget) return;
+  const { apply } = calculatorTarget;
+  const paise = calculatorResultPaise;
+  closeCalculator();
+  apply(paise);
+});
+
+calculatorCloseBtn.addEventListener("click", closeCalculator);
+calculatorOverlay.addEventListener("click", (event) => {
+  if (event.target === calculatorOverlay) closeCalculator();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !calculatorOverlay.hidden) closeCalculator();
+});
+
+captureCalculatorBtn.addEventListener("click", () => {
+  const math = inlineMathFromLine(input.value);
+  const parsed = parseLine(input.value.trim());
+  const initial = math?.expression ?? (parsed.ok ? paiseToInput(parsed.amountPaise) : "");
+  openCalculator({
+    initial,
+    label: "Expense calculator",
+    apply: (paise) => {
+      input.value = replaceLineAmount(input.value, paiseToInput(paise));
+      showHint(null);
+      renderMathPreview();
+      renderPreview();
+    },
+  });
+});
 
 // ---- view switching
 function setView(view) {
@@ -247,9 +398,17 @@ function introDemoOutput() {
 
 // ---- capture rendering
 function renderCapture() {
+  renderMathPreview();
   renderChips();
   renderPreview();
   renderList();
+}
+
+function renderMathPreview() {
+  const math = inlineMathFromLine(input.value);
+  mathPreviewEl.hidden = !math;
+  mathPreviewEl.classList.toggle("invalid", Boolean(math && !math.ok));
+  mathPreviewEl.textContent = math ? (math.ok ? `= ${formatPaise(math.amountPaise)}` : math.error) : "";
 }
 
 function renderChips() {
@@ -365,7 +524,11 @@ form.addEventListener("submit", (event) => {
   if (!line) return;
 
   const parsed = parseLine(line);
-  if (!parsed.ok) { showHint(parsed.error); return; }
+  if (!parsed.ok) {
+    const liveMath = inlineMathFromLine(line);
+    showHint(liveMath && !liveMath.ok ? null : parsed.error);
+    return;
+  }
 
   const keys = [...selectedKeys];
   if (keys.length === 0) { showHint("Tap who was in on this"); return; }
@@ -375,6 +538,7 @@ form.addEventListener("submit", (event) => {
 
 input.addEventListener("input", () => {
   showHint(null);
+  renderMathPreview();
   renderPreview();
 });
 
@@ -437,8 +601,25 @@ function splitRow(key) {
     updateRemainder();
   });
 
+  const calcBtn = el("button", "calculator-trigger");
+  calcBtn.type = "button";
+  calcBtn.setAttribute("aria-label", `Open calculator for ${name}`);
+  calcBtn.title = `Calculator for ${name}`;
+  calcBtn.append(calculatorIcon());
+  calcBtn.addEventListener("click", () => {
+    openCalculator({
+      initial: field.value,
+      label: `${name}’s amount`,
+      apply: (paise) => {
+        field.value = paiseToInput(paise);
+        splitCtx.amounts[key] = paise;
+        updateRemainder();
+      },
+    });
+  });
+
   splitFields[key] = field;
-  row.append(nameBtn, el("span", "rupee", "₹"), field);
+  row.append(nameBtn, el("span", "rupee", "₹"), field, calcBtn);
   return row;
 }
 
