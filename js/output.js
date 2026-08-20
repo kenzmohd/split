@@ -1,7 +1,7 @@
-import { YOU, orderKeys, keyName, equalShares, rowSummary } from "./split.js";
+import { YOU, orderKeys, keyName, equalShares, rowSummary, isOneOff } from "./split.js";
 import { formatPaise } from "./money.js";
 
-const MAX_ENTRIES = 4;
+const MAX_CORE_ENTRIES = 4;
 
 const addTo = (map, k, p) => map.set(k, (map.get(k) || 0) + p);
 
@@ -27,9 +27,17 @@ export function computeOutput(expenses, people) {
     setGroups.set(ck, group);
   }
 
-  let entries = [...setGroups.values()].map(groupToEntry);
-  entries = collapseEntries(entries, people);
-  entries.sort(entryDisplayOrder);
+  const baseEntries = [...setGroups.values()].map(groupToEntry);
+  const coreEntries = baseEntries.filter((entry) => !entry.oneOff);
+  const oneOffEntries = baseEntries.filter((entry) => entry.oneOff);
+
+  // One-off participants are not members of the user's Splitwise group. Their
+  // exact participant sets stay independent and are exempt from the core cap.
+  // This split before collapse makes a mixed core/one-off roll-up impossible.
+  const entries = [
+    ...collapseEntries(coreEntries, people).sort(entryDisplayOrder),
+    ...oneOffEntries.sort(entryDisplayOrder),
+  ];
 
   const balMap = new Map();
   for (const en of entries) {
@@ -62,6 +70,7 @@ function groupToEntry(group) {
       keys: group.keys,
       shares: group.keys.map((key) => ({ key, paise: amounts[key] })),
       evenly: totalPaise % group.keys.length === 0,
+      oneOff: group.keys.some(isOneOff),
       items: group.items,
     };
   }
@@ -92,6 +101,7 @@ function exactEntry(keys, sums, items) {
     keys,
     shares: keys.map((key) => ({ key, paise: sums.get(key) ?? 0 })),
     evenly: false,
+    oneOff: keys.some(isOneOff),
     items,
   };
 }
@@ -100,13 +110,13 @@ function exactEntry(keys, sums, items) {
 // entries (fewest items, then smallest total) into one exact entry and add their
 // already-computed shares, so collapse cannot change a balance by even one paise.
 function collapseEntries(baseEntries, people) {
-  if (baseEntries.length <= MAX_ENTRIES) return baseEntries;
+  if (baseEntries.length <= MAX_CORE_ENTRIES) return baseEntries;
 
   const remaining = baseEntries.slice();
   let collapsed = null;
   const rank = (a, b) => a.items.length - b.items.length || a.totalPaise - b.totalPaise;
 
-  while (remaining.length + (collapsed ? 1 : 0) > MAX_ENTRIES) {
+  while (remaining.length + (collapsed ? 1 : 0) > MAX_CORE_ENTRIES) {
     remaining.sort(rank);
     if (!collapsed) {
       collapsed = mergeExactEntries([remaining.shift(), remaining.shift()], people);
@@ -172,6 +182,7 @@ export function toDisplay(model, people) {
         totalPaise: en.totalPaise,
         youIn,
         evenly: en.evenly,
+        oneOff: en.oneOff,
         people: en.keys.map((k) => keyName(k, people)),
         shares,
         items: en.items.map((e) => ({
@@ -203,7 +214,7 @@ export function outputToText(display) {
   const lines = [display.label];
   display.entries.forEach((en, i) => {
     lines.push("");
-    lines.push(`ENTRY ${i + 1} — ${en.kind === "exact" ? "Exact amounts" : "Equal"} · ${m(en.totalPaise)}`);
+    lines.push(`ENTRY ${i + 1} — ${en.kind === "exact" ? "Exact amounts" : "Equal"} · ${m(en.totalPaise)}${en.oneOff ? " · Not in your group" : ""}`);
     lines.push(en.people.join(" + "));
     lines.push(en.shares.map((s) => `${s.name} ${m(s.paise)}`).join(" · "));
     if (en.kind === "equal" && en.evenly) lines.push("(divides evenly — you can enter it as split equally)");

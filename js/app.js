@@ -791,11 +791,11 @@ function entryCard(en, index) {
   const card = el("article", "entry");
 
   const head = el("div", "entry-head");
-  head.append(
-    el("span", "entry-kind" + (en.kind === "exact" ? " exact" : ""),
-      `Entry ${index + 1} · ${en.kind === "exact" ? "Exact amounts" : "Equal"}`),
-    el("strong", "entry-total", formatPaise(en.totalPaise))
-  );
+  const labels = el("div", "entry-labels");
+  labels.append(el("span", "entry-kind" + (en.kind === "exact" ? " exact" : ""),
+    `Entry ${index + 1} · ${en.kind === "exact" ? "Exact amounts" : "Equal"}`));
+  if (en.oneOff) labels.append(el("span", "entry-scope", "Not in your group"));
+  head.append(labels, el("strong", "entry-total", formatPaise(en.totalPaise)));
 
   const peopleLine = el("div", "entry-people", en.people.join(" + "));
   const sharesLine = el("div", "entry-shares",

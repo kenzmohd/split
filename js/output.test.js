@@ -1,5 +1,5 @@
 import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
-import { YOU, equalShares, orderKeys } from "./split.js";
+import { YOU, equalShares, orderKeys, isOneOff } from "./split.js";
 
 const people = [
   { id: "s", name: "Alice" },
@@ -68,6 +68,15 @@ const assertItemTotals = (output, message) => {
   output.entries.forEach((entry, index) => {
     const itemTotal = entry.items.reduce((sum, item) => sum + item.amountPaise, 0);
     eq(itemTotal, entry.totalPaise, `${message}: entry ${index + 1}`);
+  });
+};
+
+const assertCoreFirst = (output, message) => {
+  let reachedOneOff = false;
+  output.entries.forEach((entry, index) => {
+    const oneOff = entry.keys.some(isOneOff);
+    if (oneOff) reachedOneOff = true;
+    else if (reachedOneOff) throw new Error(`${message}: core entry found after one-off at entry ${index + 1}`);
   });
 };
 
@@ -240,6 +249,71 @@ const assertItemTotals = (output, message) => {
   eqObj(ex.shares, [{ key: YOU, paise: 28334 }, { key: "s", paise: 18333 }, { key: "p", paise: 23333 }], "collapse2: folded shares");
   assertUniqueSets(out, "collapse2: participant sets stay unique");
   assertItemTotals(out, "collapse2: item amounts sum to entry total");
+}
+
+// ---- one-off sets are grouped independently and exempt from core collapse ----
+{
+  const guestA = "one:guest-a";
+  const guestB = "one:guest-b";
+  const expenses = [
+    // Six core sets force the core-only collapse path.
+    mk("core a", 10000, [YOU, "s"]),
+    mk("core b", 20000, [YOU, "p"]),
+    mk("core c", 30000, [YOU, "v"]),
+    mk("core d", 40000, [YOU, "s", "p"]),
+    mk("core e", 50000, [YOU, "s", "v"]),
+    mk("core f", 60000, [YOU, "p", "v"]),
+    // Same one-off set: these must group with each other and nothing else.
+    mk("guest snacks", 12000, [YOU, "s", guestA]),
+    mk("guest auto", 21100, [YOU, "s", guestA]),
+    // A different one-off person must remain in a different entry.
+    mk("guest cab", 9000, [YOU, "p", guestB]),
+  ];
+  const out = computeOutput(expenses, people);
+  const coreEntries = out.entries.filter((entry) => !entry.oneOff);
+  const oneOffEntries = out.entries.filter((entry) => entry.oneOff);
+
+  eq(coreEntries.length, 4, "oneoff collapse: six core sets collapse to four");
+  eq(oneOffEntries.length, 2, "oneoff collapse: two distinct one-off sets stay separate");
+  eq(out.entries.length, 6, "oneoff collapse: total may exceed four");
+  assertCoreFirst(out, "oneoff collapse: core entries are displayed first");
+
+  const guestAEntry = oneOffEntries.find((entry) => entry.keys.includes(guestA));
+  const guestBEntry = oneOffEntries.find((entry) => entry.keys.includes(guestB));
+  eqObj(guestAEntry.keys, [YOU, "s", guestA], "oneoff collapse: guest A set is not widened");
+  eqObj(guestBEntry.keys, [YOU, "p", guestB], "oneoff collapse: guest B set is not widened");
+  eq(guestAEntry.items.length, 2, "oneoff collapse: repeated set groups into one entry");
+  eq(guestAEntry.totalPaise, 33100, "oneoff collapse: repeated set total");
+  eq(guestAEntry.kind, "equal", "oneoff collapse: all-even one-off set stays equal");
+  eq(guestAEntry.keys.includes(guestB), false, "oneoff collapse: different guests never mix");
+  eq(guestBEntry.keys.includes(guestA), false, "oneoff collapse: different guests never mix reverse");
+  eqObj(out.balances, legacyBalances(expenses), "oneoff collapse: balances unchanged");
+  assertUniqueSets(out, "oneoff collapse: participant sets remain unique");
+  assertItemTotals(out, "oneoff collapse: item totals remain exact");
+
+  const display = toDisplay(out, people);
+  const displayGuestA = display.entries.find((entry) => entry.oneOff && entry.people.includes("guest-a"));
+  eq(Boolean(displayGuestA), true, "oneoff display: one-off flag survives display conversion");
+  eq(
+    entryItemsToText(displayGuestA),
+    "guest snacks — ₹120\nguest auto — ₹211",
+    "oneoff display: per-entry copy keeps working"
+  );
+  if (!outputToText(display).includes("Not in your group")) {
+    throw new Error("oneoff display: text export should mark one-off entries");
+  }
+}
+
+// Four one-off sets remain four entries even though that takes total output over four.
+{
+  const expenses = [mk("core", 10000, [YOU, "s"])];
+  for (let index = 1; index <= 4; index++) {
+    expenses.push(mk(`guest ${index}`, index * 1000, [YOU, `one:guest-${index}`]));
+  }
+  const out = computeOutput(expenses, people);
+  eq(out.entries.length, 5, "many oneoffs: one core plus four one-off entries makes five");
+  eq(out.entries.filter((entry) => entry.oneOff).length, 4, "many oneoffs: every set survives");
+  assertCoreFirst(out, "many oneoffs: core entry first");
 }
 
 // ---- personal (just-you) logs: out of entries, in totals ----

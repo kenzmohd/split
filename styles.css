@@ -710,6 +710,14 @@ body.calculator-open {
   gap: 0.5rem;
 }
 
+.entry-labels {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
 .entry-kind {
   font-size: 0.68rem;
   font-weight: 700;
@@ -720,6 +728,20 @@ body.calculator-open {
 
 .entry-kind.exact {
   color: var(--accent);
+}
+
+.entry-scope {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.1rem;
+  padding: 0.08rem 0.38rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .entry-total {
