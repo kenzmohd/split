@@ -2,7 +2,14 @@ import { load, save, pruneCycles } from "./store.js";
 import { parseLine, inlineMathFromLine, replaceLineAmount } from "./parser.js";
 import { formatPaise, rupeesToPaise, paiseToInput, evaluateRupeeExpression } from "./money.js";
 import { previewText, rowSummary, equalShares, orderKeys, YOU, oneOffKey, isOneOff, keyName } from "./split.js";
-import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
+import {
+  computeOutput,
+  toDisplay,
+  outputToText,
+  entryTitleToText,
+  entryAmountToText,
+  entryItemsToText,
+} from "./output.js";
 
 const data = load();
 
@@ -29,6 +36,7 @@ const openPeopleBtn = document.getElementById("open-people");
 const closePeopleBtn = document.getElementById("close-people");
 const peopleTitle = document.getElementById("people-title");
 const peopleIntro = document.getElementById("people-intro");
+const yourNameInput = document.getElementById("your-name-input");
 const peopleListEl = document.getElementById("people-list");
 const addPersonForm = document.getElementById("add-person-form");
 const addPersonInput = document.getElementById("add-person-input");
@@ -91,6 +99,7 @@ let finalizeArmed = false;
 let finalizeTimer = null;
 let introMode = null; // "first-run" | "manual" while the intro is showing
 let introIndex = 0;
+let peopleOnboarding = false;
 let calculatorTarget = null; // { apply(paise), label }; discarded whenever the sheet closes
 let calculatorExpression = "";
 let calculatorResultPaise = null;
@@ -263,16 +272,18 @@ function showCapture() {
 }
 
 function showPeople(onboarding) {
+  peopleOnboarding = onboarding;
   setView(peopleView);
   peopleTitle.textContent = onboarding ? "Set up your group" : "Your group";
   peopleIntro.textContent = onboarding
-    ? "Add the people you share expenses with. You can edit this anytime."
+    ? "Add your name and the people you share expenses with. You can edit these anytime."
     : "Add, rename, or remove people. Removed people still show on past logs.";
   closePeopleBtn.textContent = onboarding ? "Start" : "Done";
   howItWorksBtn.hidden = onboarding; // "how it works" lives on the manage screen, not first-run setup
+  yourNameInput.value = data.settings.yourName ?? "";
   showPeopleHint(null);
   renderPeople();
-  addPersonInput.focus();
+  (onboarding && !yourNameInput.value.trim() ? yourNameInput : addPersonInput).focus();
 }
 
 function showSplit() {
@@ -772,7 +783,7 @@ function renderOutput() {
   shownDisplay = display;
   exportBtn.hidden = !(display && (display.entries.length || display.personal.length));
 
-  entriesEl.replaceChildren(...(display?.entries ?? []).map(entryCard));
+  entriesEl.replaceChildren(...(display?.entries ?? []).map((entry, index) => entryCard(entry, index, display)));
   renderBalances(display);
   renderPersonal(display);
 
@@ -787,7 +798,7 @@ function renderOutput() {
   }
 }
 
-function entryCard(en, index) {
+function entryCard(en, index, display) {
   const card = el("article", "entry");
 
   const head = el("div", "entry-head");
@@ -816,26 +827,43 @@ function entryCard(en, index) {
     );
     ul.append(li);
   }
-  const copyBtn = el("button", "entry-copy");
-  copyBtn.type = "button";
-  copyBtn.setAttribute("aria-label", `Copy items for entry ${index + 1}`);
-  copyBtn.title = "Copy items";
-  copyBtn.append(copyIcon(false));
-  copyBtn.addEventListener("click", async () => {
-    const copied = await copyText(entryItemsToText(en));
-    copyBtn.replaceChildren(copyIcon(copied));
-    copyBtn.setAttribute("aria-label", copied ? "Copied" : "Copy failed, try again");
-    copyBtn.title = copied ? "Copied" : "Copy failed, try again";
-    copyBtn.classList.toggle("copied", copied);
-    setTimeout(() => {
-      copyBtn.replaceChildren(copyIcon(false));
-      copyBtn.setAttribute("aria-label", `Copy items for entry ${index + 1}`);
-      copyBtn.title = "Copy items";
-      copyBtn.classList.remove("copied");
-    }, 1800);
-  });
-  card.append(ul, copyBtn);
+  const copyRow = el("div", "entry-copy-row");
+  copyRow.append(
+    makeCopyAction(
+      "Title",
+      entryTitleToText(en, data.settings.yourName, display?.startISO, display?.endISO),
+      index
+    ),
+    makeCopyAction("Amount", entryAmountToText(en), index),
+    makeCopyAction("Notes", entryItemsToText(en), index)
+  );
+  card.append(ul, copyRow);
   return card;
+}
+
+function makeCopyAction(label, text, index) {
+  const button = el("button", "entry-copy-action");
+  button.type = "button";
+  const defaultLabel = `Copy ${label.toLowerCase()} for entry ${index + 1}`;
+
+  const restore = () => {
+    button.replaceChildren(el("span", "entry-copy-label", label), copyIcon(false));
+    button.setAttribute("aria-label", defaultLabel);
+    button.title = defaultLabel;
+    button.classList.remove("copied", "failed");
+  };
+  restore();
+
+  button.addEventListener("click", async () => {
+    const copied = await copyText(text);
+    button.replaceChildren(el("span", "entry-copy-label", copied ? "Copied ✓" : "Try again"));
+    button.setAttribute("aria-label", copied ? `${label} copied` : `${label} copy failed, try again`);
+    button.title = copied ? `${label} copied` : `${label} copy failed, try again`;
+    button.classList.toggle("copied", copied);
+    button.classList.toggle("failed", !copied);
+    setTimeout(restore, 1800);
+  });
+  return button;
 }
 
 function copyIcon(copied) {
@@ -973,9 +1001,31 @@ function doFinalize() {
 // ---- people (onboarding + manage)
 openPeopleBtn.addEventListener("click", () => showPeople(false));
 closePeopleBtn.addEventListener("click", () => {
+  commitYourName();
+  if (peopleOnboarding && !data.settings.yourName) { showPeopleHint("Add your name."); return; }
   if (activePeople().length === 0) { showPeopleHint("Add at least one person."); return; }
   showCapture();
 });
+
+yourNameInput.addEventListener("input", updatePeopleAction);
+yourNameInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    commitYourName();
+    addPersonInput.focus();
+  }
+});
+yourNameInput.addEventListener("blur", commitYourName);
+
+function commitYourName() {
+  const name = yourNameInput.value.trim();
+  yourNameInput.value = name;
+  if (data.settings.yourName !== name) {
+    data.settings.yourName = name;
+    save(data);
+  }
+  updatePeopleAction();
+}
 
 addPersonForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -991,7 +1041,13 @@ addPersonForm.addEventListener("submit", (event) => {
 
 function renderPeople() {
   peopleListEl.replaceChildren(...activePeople().map(personRow));
-  closePeopleBtn.disabled = activePeople().length === 0;
+  updatePeopleAction();
+}
+
+function updatePeopleAction() {
+  const hasPeople = activePeople().length > 0;
+  const hasOwnName = yourNameInput.value.trim().length > 0;
+  closePeopleBtn.disabled = !hasPeople || (peopleOnboarding && !hasOwnName);
 }
 
 function personRow(person) {

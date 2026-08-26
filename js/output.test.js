@@ -1,4 +1,11 @@
-import { computeOutput, toDisplay, outputToText, entryItemsToText } from "./output.js";
+import {
+  computeOutput,
+  toDisplay,
+  outputToText,
+  entryTitleToText,
+  entryAmountToText,
+  entryItemsToText,
+} from "./output.js";
 import { YOU, equalShares, orderKeys, isOneOff } from "./split.js";
 
 const people = [
@@ -349,6 +356,50 @@ const assertCoreFirst = (output, message) => {
   has("BALANCES");
   has("Alice ₹140 · Bob ₹100");
   has("Total ₹400");
+}
+
+// ---- per-entry Splitwise title clipboard text ----
+{
+  const start = "2026-08-04T12:00:00.000Z";
+  const end = "2026-08-17T12:00:00.000Z";
+  const core = { people: ["You", "Alice", "Bob"], youIn: true, oneOff: false };
+  const oneOff = { people: ["You", "Alice", "Guest"], youIn: true, oneOff: true };
+  const pair = { people: ["You", "Alice"], youIn: true, oneOff: false };
+
+  eq(
+    entryTitleToText(core, "Kenz", start, end),
+    "Kenz + Alice + Bob (04 Aug - 17 Aug)",
+    "copy title: core uses own name and whole cycle range"
+  );
+  eq(
+    entryTitleToText(oneOff, "Kenz", start, end),
+    "Kenz + Alice + Guest",
+    "copy title: one-off omits dates"
+  );
+  eq(
+    entryTitleToText(pair, "Kenz", start, end),
+    "Kenz + Alice (04 Aug - 17 Aug)",
+    "copy title: two-person set"
+  );
+  eq(
+    entryTitleToText(pair, "", start, end),
+    "You + Alice (04 Aug - 17 Aug)",
+    "copy title: unset own name falls back to You"
+  );
+  eq(
+    entryTitleToText(core, "Kenz", start, start),
+    "Kenz + Alice + Bob (04 Aug)",
+    "copy title: single-day cycle has one date"
+  );
+}
+
+// ---- per-entry Splitwise amount clipboard text ----
+{
+  eq(entryAmountToText({ totalPaise: 269000 }), "2690", "copy amount: whole rupees");
+  eq(entryAmountToText({ totalPaise: 269050 }), "2690.50", "copy amount: paise retained");
+  const large = entryAmountToText({ totalPaise: 12345678900 });
+  eq(large, "123456789", "copy amount: large amount");
+  eq(large.includes(","), false, "copy amount: large amount has no comma");
 }
 
 // ---- entryItemsToText: exact clipboard description, one source item per line ----

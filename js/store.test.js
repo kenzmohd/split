@@ -1,4 +1,4 @@
-import { pruneCycles, MAX_CYCLES } from "./store.js";
+import { defaultData, pruneCycles, MAX_CYCLES } from "./store.js";
 
 const eq = (got, want, msg) => {
   if (got !== want) throw new Error(`${msg}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
@@ -17,6 +17,7 @@ const mk = (nCycles, open = 2) => {
 };
 
 eq(MAX_CYCLES, 3, "default cap is 3");
+eq(defaultData().settings.yourName, "", "new installs start with an empty own name");
 
 // at the cap: nothing dropped
 {

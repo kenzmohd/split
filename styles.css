@@ -373,6 +373,37 @@ h1 {
 }
 
 /* ---- people screen ---- */
+.your-name-field {
+  display: block;
+  margin: 1rem 0 0.85rem;
+}
+
+.your-name-field span {
+  display: block;
+  margin: 0 0 0.35rem 0.1rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.your-name-field input {
+  width: 100%;
+  font: inherit;
+  font-size: 1.0625rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.your-name-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .people-intro {
   margin: 0.25rem 0 1.1rem;
   color: var(--muted);
@@ -783,32 +814,49 @@ body.calculator-open {
   margin: 0.18rem 0;
 }
 
-.entry-copy {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
+.entry-copy-row {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   margin: 0.55rem 0 0 auto;
-  padding: 0;
-  border: 0;
+}
+
+.entry-copy-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 4.15rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.entry-copy:hover {
+.entry-copy-action:hover {
   background: var(--flash);
   color: var(--text);
 }
 
-.entry-copy:active {
+.entry-copy-action:active {
   transform: scale(0.98);
 }
 
-.entry-copy.copied {
+.entry-copy-action.copied {
   color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
+}
+
+.entry-copy-action.failed {
+  color: var(--danger);
 }
 
 .entry-copy-icon {

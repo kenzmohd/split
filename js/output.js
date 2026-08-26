@@ -198,6 +198,50 @@ export function toDisplay(model, people) {
   };
 }
 
+// Splitwise title field for one entry. The screen keeps saying "You"; only the
+// clipboard text substitutes the saved name. Core entries use the whole cycle's
+// dates, while one-off entries deliberately have no date suffix.
+export function entryTitleToText(entry, yourName, startISO, endISO) {
+  const names = [...(entry?.people ?? [])];
+  const ownName = String(yourName ?? "").trim() || "You";
+  if (entry?.youIn && names[0] === "You") names[0] = ownName;
+
+  const peopleText = names.join(" + ");
+  if (entry?.oneOff) return peopleText;
+
+  const range = copyDateRange(startISO, endISO);
+  return range ? `${peopleText} (${range})` : peopleText;
+}
+
+// Splitwise amount field: integer paise -> ungrouped rupees, with decimals only
+// when needed. Never derives from a currency-formatted display string.
+export function entryAmountToText(entry) {
+  const paise = entry?.totalPaise;
+  if (!Number.isSafeInteger(paise)) return "";
+  const sign = paise < 0 ? "-" : "";
+  const absolute = Math.abs(paise);
+  const rupees = Math.floor(absolute / 100);
+  const remainder = absolute % 100;
+  return remainder === 0
+    ? `${sign}${rupees}`
+    : `${sign}${rupees}.${String(remainder).padStart(2, "0")}`;
+}
+
+function copyDateRange(startISO, endISO) {
+  if (!startISO || !endISO) return "";
+  const start = new Date(startISO);
+  const end = new Date(endISO);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+  const first = copyDate(start);
+  const last = copyDate(end);
+  return first === last ? first : `${first} - ${last}`;
+}
+
+function copyDate(date) {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${String(date.getDate()).padStart(2, "0")} ${months[date.getMonth()]}`;
+}
+
 // One Splitwise notes field per output entry. Keep this separate from the DOM:
 // flex layout and nested elements must never decide where clipboard line breaks go.
 export function entryItemsToText(entry) {

@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Split">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <div class="app">
@@ -55,6 +55,11 @@
           <button type="button" class="ghost-btn" id="close-people">Done</button>
         </div>
       </header>
+      <label class="your-name-field" for="your-name-input">
+        <span>Your name</span>
+        <input id="your-name-input" type="text" placeholder="Your name"
+               autocomplete="name" autocapitalize="words" enterkeyhint="next">
+      </label>
       <p class="people-intro" id="people-intro"></p>
       <div class="people-list" id="people-list"></div>
       <form id="add-person-form" autocomplete="off">
@@ -162,6 +167,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/app.js?v=4"></script>
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

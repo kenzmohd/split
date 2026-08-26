@@ -2,7 +2,7 @@ const KEY = "split-tool";
 const VERSION = 1;
 
 export function defaultData() {
-  return { version: VERSION, settings: { people: [] }, expenses: [], cycles: [] };
+  return { version: VERSION, settings: { yourName: "", people: [] }, expenses: [], cycles: [] };
 }
 
 export function load() {
@@ -54,6 +54,8 @@ function migrate(data) {
     throw new Error(`unknown version ${data.version}`);
   }
   data.settings ??= { people: [] };
+  data.settings.people ??= [];
+  data.settings.yourName = typeof data.settings.yourName === "string" ? data.settings.yourName : "";
   data.expenses ??= [];
   data.cycles ??= [];
   return data;
