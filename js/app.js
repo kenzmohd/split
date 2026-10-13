@@ -835,7 +835,7 @@ function entryCard(en, index, display) {
       index
     ),
     makeCopyAction("Amount", entryAmountToText(en), index),
-    makeCopyAction("Notes", entryItemsToText(en), index)
+    makeCopyAction("Notes", entryItemsToText(en, data.settings.yourName), index)
   );
   card.append(ul, copyRow);
   return card;

@@ -138,7 +138,11 @@ const assertCoreFirst = (output, message) => {
   eq(after.entries[0].kind, "exact", "mixed: exact mode wins");
   eqObj(after.entries[0].shares, [{ key: YOU, paise: 29001 }, { key: "s", paise: 25000 }], "mixed: old equal rounding retained");
   eqObj(after.balances, before, "mixed: balances identical to old logic");
-  eq(entryItemsToText(toDisplay(after, people).entries[0]), "tea — ₹100\nauto — ₹200.01\nsnacks — ₹240", "mixed: copy text includes every item");
+  eq(
+    entryItemsToText(toDisplay(after, people).entries[0], "Kenz"),
+    "tea — ₹100 (Kenz, Alice)\nauto — ₹200.01 (Kenz, Alice)\nsnacks — ₹240 (Kenz, Alice)",
+    "mixed: exact copy text includes every item's participants"
+  );
 }
 
 // ---- no participant set can appear twice, before or after collapse ----
@@ -402,7 +406,7 @@ const assertCoreFirst = (output, message) => {
   eq(large.includes(","), false, "copy amount: large amount has no comma");
 }
 
-// ---- entryItemsToText: exact clipboard description, one source item per line ----
+// ---- entryItemsToText: equal notes stay compact, one source item per line ----
 {
   const out = computeOutput([
     mk("diet coke", 18000, [YOU, "s"]),
@@ -414,12 +418,70 @@ const assertCoreFirst = (output, message) => {
   eq(
     entryItemsToText(entry),
     "diet coke — ₹180\npeanut butter — ₹125\nauto — ₹68\nauto — ₹62",
-    "copy text: repeated items stay on separate lines"
+    "copy text equal: unchanged and repeated items stay on separate lines"
   );
   eq(
     entry.items.reduce((sum, item) => sum + item.amountPaise, 0),
     entry.totalPaise,
     "copy text: item amounts sum to entry total"
+  );
+}
+
+// Exact notes name every item's actual participants, including mixed sets. The
+// saved own name replaces "You" and falls back safely for existing users.
+{
+  const exactEntry = {
+    kind: "exact",
+    items: [
+      {
+        name: "maid",
+        amountPaise: 350000,
+        participants: [
+          { name: "You", isYou: true },
+          { name: "Alice", isYou: false },
+          { name: "Bob", isYou: false },
+          { name: "Carol", isYou: false },
+        ],
+      },
+      {
+        name: "snacks",
+        amountPaise: 12000,
+        participants: [
+          { name: "You", isYou: true },
+          { name: "Alice", isYou: false },
+          { name: "Ullas", isYou: false },
+        ],
+      },
+    ],
+  };
+  eq(
+    entryItemsToText(exactEntry, "Kenz"),
+    "maid — ₹3,500 (Kenz, Alice, Bob, Carol)\nsnacks — ₹120 (Kenz, Alice, Ullas)",
+    "copy text exact: each item has its own participants and saved name"
+  );
+  eq(
+    entryItemsToText(exactEntry, ""),
+    "maid — ₹3,500 (You, Alice, Bob, Carol)\nsnacks — ₹120 (You, Alice, Ullas)",
+    "copy text exact: unset own name falls back to You"
+  );
+}
+
+// One-off names come from the original participant key and survive display
+// conversion before the pure clipboard generator formats them.
+{
+  const guest = "one:Ullas";
+  const out = computeOutput([
+    mk("guest snacks", 12000, [YOU, "s", guest], {
+      type: "exact",
+      amounts: { [YOU]: 4000, s: 4000, [guest]: 4000 },
+    }),
+  ], people);
+  const entry = toDisplay(out, people).entries[0];
+  eq(entry.oneOff, true, "copy text one-off exact: entry is classified as one-off");
+  eq(
+    entryItemsToText(entry, "Kenz"),
+    "guest snacks — ₹120 (Kenz, Alice, Ullas)",
+    "copy text one-off exact: typed one-off name is included"
   );
 }
 

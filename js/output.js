@@ -189,6 +189,12 @@ export function toDisplay(model, people) {
           name: e.name,
           amountPaise: e.amountPaise,
           sub: en.kind === "exact" ? rowSummary(e, people) : "",
+          participants: en.kind === "exact"
+            ? orderKeys(e.participants ?? [], people).map((key) => ({
+                name: keyName(key, people),
+                isYou: key === YOU,
+              }))
+            : undefined,
         })),
       };
     }),
@@ -244,9 +250,18 @@ function copyDate(date) {
 
 // One Splitwise notes field per output entry. Keep this separate from the DOM:
 // flex layout and nested elements must never decide where clipboard line breaks go.
-export function entryItemsToText(entry) {
+export function entryItemsToText(entry, yourName) {
+  const ownName = String(yourName ?? "").trim() || "You";
   return (entry?.items ?? [])
-    .map((item) => `${item.name} — ${formatPaise(item.amountPaise)}`)
+    .map((item) => {
+      const base = `${item.name} — ${formatPaise(item.amountPaise)}`;
+      if (entry?.kind !== "exact" || !item.participants?.length) return base;
+
+      const names = item.participants.map((participant) =>
+        participant.isYou ? ownName : participant.name
+      );
+      return `${base} (${names.join(", ")})`;
+    })
     .join("\n");
 }
 
